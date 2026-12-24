@@ -1,61 +1,138 @@
-# Surface Duo One: Droidian on two screens, and on one
+# Surface Duo One
 
-Changes to Droidian's shell that make a Microsoft Surface Duo (the first one) behave like a phone with two screens
-and, opened all the way around until the screens are back to back, like a phone with one.
+**A Linux phone with two screens.** Debian-based [Droidian](https://droidian.org) on Microsoft's first Surface Duo, with a shell
+that knows it has a hinge. No Apple ID, no Google account, no app store you have to use.
 
-- **A home bar** that is always there: Back, Home, move the app to the other screen, keyboard.
-- **Turning:** an app belongs to a physical screen and stays on it, whichever way the phone is held.
-- **One-screen mode:** past 220 degrees only the right screen, the one with the camera, is used. The other is powered off.
-- **The keyboard** stands on the screen opposite the app you type in; in portrait on the lower screen.
-- **Offline dictation** from the keyboard's speech button.
-- **A finger** for password prompts and `sudo`, not only for the lock screen.
-- **Fixes:** the shell crashed on some calls, the call-sound helper crashed at every change into or out of a call,
-  windows shrank a little at every redraw, and more.
+![Notes on the left screen, the calendar on the right](docs/img/two-apps.png)
 
-What it does in detail: [docs/BEHAVIOR.md](docs/BEHAVIOR.md).
+Microsoft made a beautiful piece of hardware and stopped updating it. This project gives it a second life as a phone that
+belongs to you: open source where that is possible today, and honest about where it is not.
 
-## What this is not
+> [!WARNING]
+> **This is an experiment that runs on one phone, not a product.** Nobody else has installed it yet. There is nothing to
+> download and flash; you build it yourself. A bad flash can turn a Surface Duo into a paperweight for good, because there is no
+> public recovery tool for it. **Do not make it your only phone:** emergency calls have never been tested.
 
-It is not a system you can flash. The kernel, firmware glue, touch, Wi-Fi, sound and hinge sensor come from the
-[Surface Duo port of Droidian](https://github.com/alghiffaryfa19/surfaceduo-droidian), which has to be installed first.
-This repository replaces the shell's programs on top of it. Half of the patches it needs are the port's own; they are
-kept apart, in `base/`, with their author's name. See [CREDITS.md](CREDITS.md).
+[What it does](#what-it-does) · [Is it for you?](#is-it-for-you) · [What is not open source](#what-is-not-open-source) ·
+[For developers](#for-developers) · [Status](#status) · [Credits](#credits-and-license)
 
-It is made for exactly one combination: **Surface Duo 1, Droidian 102, the port at the commit in
-[`scripts/sources.env`](scripts/sources.env)**. The installers refuse other versions of the programs. It is used daily on
-one phone; nobody else has tried it. You can lose data or the use of your phone. Read the port's safety notes first.
+## What it does
+
+| | |
+|---|---|
+| ![An app beside the launcher](docs/img/app-and-launcher.png) | ![The open apps above the launcher](docs/img/open-apps.png) |
+| **An app per screen.** Each app fills one screen and stays off the hinge. With one app open, the other screen is your launcher. | **Double tap Home** to see the open apps. Tap one to open it, swipe it up to close it. |
+| ![Portrait: notes above, keyboard below](docs/img/portrait-typing.png) | ![One screen, showing the open apps](docs/img/one-open-apps.png) |
+| **Turn it** and each app stays on its own screen. Write on the upper one, type on the lower one. | **Open it all the way around** and it is a phone with one screen. The other one is switched off, and your icons move over. |
+
+And also:
+
+- **A home bar that is always there:** Back, Home, move this app to the other screen, keyboard.
+- **Dictation without the cloud.** Speech is turned into text on the phone. Nothing you say leaves it.
+- **Your finger** unlocks the phone, answers password prompts and works for `sudo`.
+- **It is really Linux:** a terminal, `apt`, SSH, Firefox, and the same programs as on a Debian computer.
+
+*The pictures come from this project's simulator, running the same shell as the phone; the phone around them is drawn.*
+
+Everything in detail: [docs/BEHAVIOR.md](docs/BEHAVIOR.md).
+
+## Is it for you?
+
+**Probably, if** you have a Surface Duo in a drawer, know your way around a Linux terminal, and like the idea of a phone you can
+take apart in software.
+
+**Not yet, if** you need a phone that has to work.
+
+| You may ask | Answer |
+|---|---|
+| Which phone? | The **first** Surface Duo (2020), with its bootloader unlocked. Not the Duo 2 |
+| Calls and texts? | Both work on our phone, over LTE with one US carrier. It took extra fixes that are **not in this repository yet**, so do not count on them. Emergency calls: never tested. Tones for phone menus and voicemail do not work. Wi-Fi calling: do not expect it |
+| My iPhone or Android apps? | No iPhone apps. Android apps could run through Waydroid; we have not tried. Many services work in the browser |
+| Banking, tap to pay? | Expect neither |
+| Camera, GPS, Bluetooth, pen? | The hardware port lists them as working. We have not tested all of them |
+| Can I go back to Android? | The port [describes how](https://github.com/alghiffaryfa19/surfaceduo-droidian/blob/main/docs/STOCK-ANDROID.md). Back up your phone's own partitions first |
+| Will I lose my data? | Yes. Installing Linux wipes the phone |
+
+## What is not open source
+
+Leaving iOS and Android behind does not make a phone fully open, and we would rather say so. The apps, the shell, the system and
+the kernel are open source. Below them, this phone still depends on closed parts from Microsoft, Qualcomm and others:
+
+| Closed part | What it does | Could it go? |
+|---|---|---|
+| **Bootloader and secure firmware** | starts the phone, checks what may start, keeps the fingerprint matching apart | No known way |
+| **Modem firmware** | calls, texts and mobile data. A computer of its own, with its own software, as in nearly every phone | No known way |
+| **Firmware for sound, sensors, Wi-Fi, Bluetooth, graphics and touch** | runs on the chips themselves | Not in sight |
+| **Android drivers on the vendor partition** | graphics, camera, display, sensors, fingerprint, sound, the link to the modem, and voice over LTE | In principle, with a lot of work: a mainline Linux kernel and open drivers |
+| **Device tree from your phone's own boot image** | tells the kernel what hardware there is. Not shared here or by the port; you take it from your own phone | Perhaps |
+
+**How they are used:** a small Android system without Google's apps or services runs in a container, only to talk to the drivers.
+Linux reaches them through [libhybris](https://github.com/libhybris/libhybris). You never see that Android, and need no account for it.
+
+**What that means for you**
+
+- Those parts no longer get updates. Security holes in them stay open, however fresh the Linux above them is.
+- The modem and the firmware cannot be inspected by us or by you.
+- The kernel is Microsoft's published 4.14, with patches. It is open source, but old.
+
+Not closed, but not built here: the speech recogniser [Vosk](https://alphacephei.com/vosk/) is open source, and you add its
+ready-made library and language model yourself.
+
+## For developers
+
+This repository holds the shell's side: patches, helpers, documentation, a build that needs one command, and a simulator, so that
+**you can work on it without a Duo**. The hardware side is the
+[Surface Duo port of Droidian](https://github.com/alghiffaryfa19/surfaceduo-droidian), which has to be on the phone first. **Read its
+[safety guide](https://github.com/alghiffaryfa19/surfaceduo-droidian/blob/main/docs/SAFETY.md) before you touch a phone.**
+
+```
+sudo scripts/build.sh ROOTFS.img                    # on an arm64 Linux machine
+sudo scripts/lab/run.sh ROOTFS.img turns double-tap # try it without a phone; pictures in work/lab
+sudo bash install-shell.sh                          # on the phone; --restore undoes it
+```
+
+| Read | For |
+|---|---|
+| [docs/BUILDING.md](docs/BUILDING.md) | building, changing something, the simulator |
+| [docs/INSTALLING.md](docs/INSTALLING.md) | putting it on a phone, checking it, going back |
+| [docs/PATCHES.md](docs/PATCHES.md) | what each patch does |
+| [docs/FINDINGS.md](docs/FINDINGS.md) | what we learned about the two panels, the hinge and the graphics driver |
+
+| Folder | What is in it | Whose |
+|---|---|---|
+| `base/` | 33 patches from the port that ours stand on: phoc 18, phosh 12, keyboard 3 | Ivan Verbovoy |
+| `patches/` | ours on top: phoc 15, phosh 13, keyboard 6, callaudiod 1 | this project; keyboard 0006 and 0007 come from Guido Günther |
+| `shell/` | helpers and style sheet, some of them the port's with changes | both |
+| `fingerprint/`, `speech/` | the login module and the Fingers app; the dictation service | this project |
+| `scripts/` | get the sources, build, install and undo, simulator | this project |
+
+It is made for exactly one combination: Droidian 102 and the versions in [`scripts/sources.env`](scripts/sources.env). The installer
+refuses others.
+
+**Where help is welcome**
+
+- Another Duo owner to try it and say what breaks
+- The one to two seconds of black when folding and turning
+- Apps that make use of two screens, and that listen to the Back button (`XF86Back`)
+- Getting fixes that suit everybody into phosh, phoc and callaudiod
 
 ## Status
 
 | Part | State |
 |---|---|
-| Home bar, move button, turning, two apps | In daily use |
-| One-screen mode, the other screen off, icons rearranged | In daily use |
-| Clean picture in one-screen mode (phoc 0033) | Checked on the phone by command; new |
-| Power button ignored while folding (phosh 0024) | Passes in the lab, on the phone since 2026-12-24; new |
-| Dictation, fingerprint for prompts and `sudo` | In use |
-| Double tap on Home for the open apps | Being worked on, not in here yet |
-| `scripts/phone/install-shell.sh` | Installing and undoing rehearsed on a copy of the system; the phone itself was set up with earlier scripts |
+| Home bar, moving apps, turning, an app per screen | Works on our phone |
+| One-screen mode, the other screen off | Works on our phone |
+| Double tap on Home for the open apps | Works on our phone, new |
+| Dictation, fingerprint for prompts and `sudo` | Works on our phone |
+| `scripts/phone/install-shell.sh` | Install and undo rehearsed on a copy of the system. Our phone was set up with earlier scripts |
+| The fixes that calls needed | Not in here yet |
 
 Known gaps are at the end of [docs/BEHAVIOR.md](docs/BEHAVIOR.md).
 
-## Layout
+## Credits and license
 
-| Folder | What is in it | Whose |
-|---|---|---|
-| `base/` | 33 patches from the port that ours stand on: phoc 18, phosh 12, keyboard 3 | Ivan Verbovoy |
-| `patches/` | our patches on top: phoc 15, phosh 12, keyboard 6, callaudiod 1 | this project; keyboard 0006 and 0007 come from Guido Günther |
-| `shell/` | helpers and style sheet; `sfduo-posture`, `sfduo-fingerprint` and `gtk.css.in` are the port's, changed | both |
-| `fingerprint/`, `speech/` | the login module and the Fingers app; the dictation service | this project |
-| `scripts/` | get the sources, build, install and undo, try it without a phone | this project |
-| `docs/` | behavior, building, installing, the patches, what we learned | both, see CREDITS |
+This stands on the work of **Ivan Verbovoy**, who brought Droidian to the Surface Duo, of **the Droidian project**, and of **Guido
+Günther and the Phosh developers**. Who made what: [CREDITS.md](CREDITS.md). Several licenses by part, all of them open:
+[LICENSE](LICENSE).
 
-## Start here
-
-1. [docs/BUILDING.md](docs/BUILDING.md): build the programs on an arm64 Linux machine.
-2. [docs/INSTALLING.md](docs/INSTALLING.md): put them on the phone, and take them off again.
-3. [docs/PATCHES.md](docs/PATCHES.md) and [docs/FINDINGS.md](docs/FINDINGS.md) if you want to change something.
-
-## License
-
-Several, by part: [LICENSE](LICENSE).
+Not connected with or endorsed by Microsoft. Surface Duo is Microsoft's trademark.

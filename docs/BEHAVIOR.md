@@ -11,12 +11,12 @@ launcher and keyboard get the area above. On the lock screen it is covered. From
 | Button | What it does |
 |---|---|
 | Back | sends the key `XF86Back` to the app in use. An app has to handle that key |
-| Home (square) | puts all apps away and shows the launcher. Apps come back from their icon or their card |
+| Home (square) | puts all apps away and shows the launcher. Apps come back from their icon or their card. **Tapped twice** it shows the open apps as cards above the launcher: tap one to open it, swipe it up to close it. A single tap waits a quarter of a second for the second one |
 | Move (arrows) | moves the app in use to the other screen: left and right in landscape, up and down in portrait. Dimmed when no app is in use, and not there with one screen |
 | Keyboard (up or down) | shows or hides the keyboard, and says which |
 
 - With four buttons none of them is on the hinge.
-- Pulling the bar up shows the open apps as cards, with the launcher.
+- Pulling the bar up shows the open apps too, but now and then the app gets the swipe. The double tap is dependable.
 - An app moved onto a screen that already has one covers it. Moving again uncovers it.
 - Full-screen apps are not moved.
 
@@ -68,5 +68,4 @@ after the password. What it can and cannot protect against: [`../fingerprint/REA
 - Folding, opening and turning show one to two seconds of black.
 - A full-screen app in portrait with the keyboard up, then folded, can end about 18 units too high.
 - Sometimes the launcher is laid out too wide beside an app that has just opened on the right. Cause not known.
-- Pulling the bar up is unreliable: now and then the app gets the swipe. A double tap on Home is meant to replace it.
 - The order of apps after folding with one on each screen is not settled.

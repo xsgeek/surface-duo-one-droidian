@@ -3,9 +3,10 @@
 # LAB is a name in this folder (turns, move-button, ...). Pictures and logs: work/lab/<LAB>/shots.
 # It shows layout and behavior, not the phone's own drawing: another renderer, no real panels (docs/FINDINGS.md).
 #   PHOSH_ARGS=   starts locked (default -U, unlocked)      LAB_SOUND=1  a sound server without hardware
+#   LAB_PHOC=FILE  another phoc, such as the one for upright app cards (docs/BUILDING.md)
 #   LAB_ENV="A=b" exported to the lab                       LAB_OPT=DIR  seen as /opt/<name of DIR>
 set -eo pipefail
-[ "$(id -u)" = 0 ] && [ -f "$1" ] && [ -n "$2" ] || { sed -n '2,6p' "$0"; exit 1; }
+[ "$(id -u)" = 0 ] && [ -f "$1" ] && [ -n "$2" ] || { sed -n '2,9p' "$0"; exit 1; }
 H=$(cd "$(dirname "$0")" && pwd); T=$(cd "$H/../.." && pwd); I=$(realpath "$1"); shift
 W=${WORK:-$T/work}; OUT=${OUT:-$T/out}; S=$OUT/shell; P=$W/src/port/adaptation/shell
 if [ $# -gt 1 ]; then for n in "$@"; do echo "#### $n"; bash "$H/run.sh" "$I" "$n"; done; exit; fi
@@ -19,7 +20,7 @@ mount -t overlay overlay -o "lowerdir=$W/upper:$L,upperdir=$B/u,workdir=$B/w" "$
 for d in dev dev/pts sys; do mount --bind /$d $R/$d; mount --make-private $R/$d; done; mount -t tmpfs tmpfs $R/dev/shm; mount -t tmpfs tmpfs $R/run; mount -t tmpfs tmpfs $R/tmp; chmod 1777 $R/tmp $R/dev/shm
 # nodes of our own: the group that owns the real ones has another number in the image
 mount -t tmpfs tmpfs $R/dev/dri; mknod -m 666 $R/dev/dri/card0 c 226 0; mknod -m 666 $R/dev/dri/renderD128 c 226 128
-install -m755 "$S/phoc" $R/usr/bin/phoc; install -m755 "$S/phosh" $R/usr/libexec/phosh; install -m755 "$S/keyboard" $R/usr/bin/phosh-osk-stevia
+install -m755 "${LAB_PHOC:-$S/phoc}" $R/usr/bin/phoc; install -m755 "$S/phosh" $R/usr/libexec/phosh; install -m755 "$S/keyboard" $R/usr/bin/phosh-osk-stevia
 mkdir -p $R/root/lab; chmod 755 $R/root $R/root/lab; install -m755 "$S/sfduo-one-panel" "$H/drag.py" $R/root/lab/
 mkdir -p $R/var/lib/droidian/phosh-notch $R/run/user/32011 $R/tmp/shots; cp "$S/qcom,sm8150-mtp.json" $R/var/lib/droidian/phosh-notch/
 chown -R 32011:32011 $R/run/user/32011 $R/tmp/shots; chmod 700 $R/run/user/32011
@@ -50,6 +51,6 @@ phosh-osk-stevia > /tmp/osk.log 2>&1 &
 bash /tmp/lab.sh > /tmp/lab.log 2>&1; touch /tmp/done
 G
 chmod 755 $R/tmp/*.sh
-unshare -p -f --kill-child -m bash -c "mount -t proc proc $R/proc; exec chroot $R runuser -u droidian -- env -u XDG_RUNTIME_DIR XDG_RUNTIME_DIR=/run/user/32011 dbus-run-session bash /tmp/run.sh" > "$B/run.log" 2>&1 || true; sed -n "/^phoc log:/,\$p" "$B/run.log" | cut -c1-200
+unshare -p -u -f --kill-child -m bash -c "hostname surface-duo; mount -t proc proc $R/proc; exec chroot $R runuser -u droidian -- env -u XDG_RUNTIME_DIR XDG_RUNTIME_DIR=/run/user/32011 dbus-run-session bash /tmp/run.sh" > "$B/run.log" 2>&1 || true; sed -n "/^phoc log:/,\$p" "$B/run.log" | cut -c1-200
 cat $R/tmp/lab.log 2>/dev/null; echo "phosh log:"; tail -12 $R/tmp/phosh.log 2>/dev/null | cut -c1-200
 cp $R/tmp/shots/*.png $R/tmp/*.log "$O/" 2>/dev/null || true; ls "$O"; echo LAB_DONE

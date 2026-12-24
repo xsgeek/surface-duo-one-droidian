@@ -49,7 +49,14 @@ graphics chip), an assertion in `phoc_input_update_cursor_focus` when the lab en
 | `move-button`, `move-button-two-apps` | the button that moves an app |
 | `nav-bar-landscape`, `nav-bar-portrait-folded`, `nav-bar-cards` | the home bar |
 | `fold-launcher`, `power-fold` | folding; the power button hit while folding |
+| `double-tap` | Home tapped twice, with both screens, one, and in portrait |
+| `pictures` | the pictures in the README |
 | `call`, `speech` | an incoming call; the speech button (see its first lines) |
+
+**The pictures in the README** come from the `pictures` lab, with a phone drawn around them by `scripts/lab/frame.ps1`. App cards stand on
+their heads in the lab only. For the pictures a phoc was used that is right there and wrong on the phone: in `src/render.c`,
+`WL_OUTPUT_TRANSFORM_FLIPPED_180` in the call that places a view is `WL_OUTPUT_TRANSFORM_NORMAL`. Give it with `LAB_PHOC=FILE`. Never
+install it.
 
 **The lab cannot show faults of the phone's own drawing.** It uses another renderer and has no real panels. Use it for layout
 and side effects, and the check scripts in [INSTALLING.md](INSTALLING.md) for the rest.

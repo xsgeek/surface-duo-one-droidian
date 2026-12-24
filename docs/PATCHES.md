@@ -87,6 +87,7 @@ current versions.
 | [0022](../patches/phosh/0022-A-bar-along-the-bottom-back-home-and-the-keyboard.patch) | the bar along the bottom: back (`XF86Back` to the window in use), home (all windows put away, the app grid alone) and the keyboard; pulled up it shows the overview. It replaces the home bar and the handle |
 | [0023](../patches/phosh/0023-nav-bar-a-button-that-moves-the-active-window-to-the.patch) | a fourth button on that bar, with two panels in use: moves the window in use to the other one (needs phoc 0028) |
 | [0024](../patches/phosh/0024-screen-saver-manager-ignore-the-power-button-while-t.patch) | the power button does not blank the display while the hinge turns and for a second after (`sfduo-posture`): the hand that folds hits it |
+| [0025](../patches/phosh/0025-nav-bar-home-tapped-twice-shows-the-overview.patch) | the home button tapped twice shows the overview, like pulling the bar up; a single tap waits 250 ms for the second |
 
 ## phosh-osk-stevia, the keyboard
 
