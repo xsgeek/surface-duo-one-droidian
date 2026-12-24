@@ -22,7 +22,7 @@ belongs to you: open source where that is possible today, and honest about where
 |---|---|
 | ![An app beside the launcher](docs/img/app-and-launcher.png) | ![The open apps above the launcher](docs/img/open-apps.png) |
 | **An app per screen.** Each app fills one screen and stays off the hinge. With one app open, the other screen is your launcher. | **Double tap Home** to see the open apps. Tap one to open it, swipe it up to close it. |
-| ![Portrait: notes above, keyboard below](docs/img/portrait-typing.png) | ![One screen, showing the open apps](docs/img/one-open-apps.png) |
+| ![Portrait: notes above, keyboard below](docs/img/portrait-typing.png) | ![The launcher on two screens, and on one after folding back](docs/img/folding.png) |
 | **Turn it** and each app stays on its own screen. Write on the upper one, type on the lower one. | **Open it all the way around** and it is a phone with one screen. The other one is switched off, and your icons move over. |
 
 And also:

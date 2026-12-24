@@ -9,7 +9,7 @@ function Get-Round([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
 }
 $body = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(222, 224, 227)); $edge = [Drawing.Pen]::new([Drawing.Color]::FromArgb(150, 153, 158), 2)
 $metal = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(176, 179, 184)); $m = 26; $t = 60
-foreach ($n in 'launcher', 'app-and-launcher', 'two-apps', 'open-apps', 'portrait-typing', 'one-open-apps', 'one-app') {
+foreach ($n in 'launcher', 'app-and-launcher', 'two-apps', 'open-apps', 'portrait-typing', 'one-launcher', 'one-open-apps', 'one-app') {
     $s = [Drawing.Image]::FromFile((Join-Path (Resolve-Path $Shots) "$n.png")); $w = $s.Width; $h = $s.Height
     $b = [Drawing.Bitmap]::new($w + 2 * $m, $h + 2 * $t); $g = [Drawing.Graphics]::FromImage($b); $g.SmoothingMode = 'AntiAlias'
     if ($w -lt 700) { $halves = , @(0, 0, $w, $h) }
@@ -28,3 +28,11 @@ foreach ($n in 'launcher', 'app-and-launcher', 'two-apps', 'open-apps', 'portrai
     }
     $b.Save((Join-Path (Resolve-Path $Out) "$n.png")); $g.Dispose(); $b.Dispose(); $s.Dispose()
 }
+# folding.png: the launcher on two screens, and on one after folding back
+$a = [Drawing.Image]::FromFile((Join-Path (Resolve-Path $Out) 'launcher.png')); $c = [Drawing.Image]::FromFile((Join-Path (Resolve-Path $Out) 'one-launcher.png'))
+$gap = 220; $b = [Drawing.Bitmap]::new($a.Width + $gap + $c.Width, $a.Height); $g = [Drawing.Graphics]::FromImage($b); $g.SmoothingMode = 'AntiAlias'
+$g.DrawImage($a, 0, 0, $a.Width, $a.Height); $g.DrawImage($c, $a.Width + $gap, 0, $c.Width, $c.Height)
+$pen = [Drawing.Pen]::new([Drawing.Color]::FromArgb(140, 145, 152), 16); $pen.StartCap = 'Round'; $pen.EndCap = 'Round'; $pen.LineJoin = 'Round'
+$x = $a.Width + 50; $y = $a.Height / 2; $g.DrawLine($pen, $x, $y, $x + 120, $y)
+$g.DrawLines($pen, [Drawing.PointF[]]@([Drawing.PointF]::new($x + 78, $y - 42), [Drawing.PointF]::new($x + 120, $y), [Drawing.PointF]::new($x + 78, $y + 42)))
+$b.Save((Join-Path (Resolve-Path $Out) 'folding.png')); $g.Dispose(); $b.Dispose(); $a.Dispose(); $c.Dispose()

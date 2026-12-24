@@ -10,11 +10,12 @@ P
 gsettings set org.gnome.desktop.interface clock-format 24h
 mkdir -p ~/Documents; printf 'Shopping\n\n- coffee\n- bread\n- stamps\n\nCall the garage before noon.\nBook the train for Friday.\n' > ~/Documents/Notes.txt
 hover 696 100 1392 900; shot launcher
+fold 358 "one panel"; sleep 1; hover 674 899 675 900; shot one-launcher; fold 180 "both panels"; sleep 1
 hover 300 860 1392 900   # a new app opens on the screen touched last
 gnome-text-editor ~/Documents/Notes.txt >/dev/null 2>&1 & sleep 4; kb false; hover 696 100 1392 900; shot app-and-launcher
 hover 1385 600 1392 900; gnome-calendar >/dev/null 2>&1 & sleep 5; kb false; hover 696 100 1392 900; shot two-apps
 twice 522 887 1392 900; hover 696 100 1392 900; shot open-apps
 tap 696 200 1392 900; sleep 1; tap 300 600 1392 900; turn 1; sleep 1; kb true; hover 440 696 900 1392; shot portrait-typing
-kb false; turn 0; sleep 1; fold 358 "one panel"; sleep 1; hover 674 899 675 900; shot one-first
+kb false; turn 0; sleep 1; fold 358 "one panel"; sleep 1; hover 674 899 675 900
 twice 337 885 675 900; hover 674 899 675 900; shot one-open-apps
 tap 337 200 675 900; kb false; hover 674 899 675 900; shot one-app
