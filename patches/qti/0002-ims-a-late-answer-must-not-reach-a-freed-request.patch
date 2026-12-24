@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: xsgeek <xsgeek@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:46:13 -0500
+Subject: [PATCH] ims: a late answer must not reach a freed request
+
+qti_ims_cancel() did nothing, so the answer to a registration request
+could arrive after ofono had removed the IMS atom and freed the call:
+"double free or corruption", soon after starting. Cancel it for real.
+
+Two mistakes of the same kind on the paths where a request cannot be
+sent: free it in qti_ims_get_registrations(), and leave the caller its
+own data in qti_radio_ext_result_request_submit().
+---
+ src/qti_ims.c       | 10 +++++++---
+ src/qti_radio_ext.c |  2 ++
+ 2 files changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/src/qti_ims.c b/src/qti_ims.c
+index 6fee976..7e60ead 100644
+--- a/src/qti_ims.c
++++ b/src/qti_ims.c
+@@ -233,9 +233,11 @@ qti_ims_get_registrations(
+     // get updated state
+     QtiImsResultRequest* req = qti_ims_result_request_new(ext,
+         NULL, NULL, self);
+-    qti_radio_ext_get_ims_reg_state(self->radio_ext,
++    if (!qti_radio_ext_get_ims_reg_state(self->radio_ext,
+         qti_ims_reg_status_response,
+-        qti_ims_result_request_destroy, req);
++        qti_ims_result_request_destroy, req)) {
++        qti_ims_result_request_free(req);
++    }
+ 
+     DBG("Get reg state %d", self->ims_state);
+ }
+@@ -282,9 +284,11 @@ qti_ims_cancel(
+ 
+     /*
+      * Cancel a pending operation identified by the id returned by the
+-     * above qti_ims_set_registration() call.
++     * above qti_ims_set_registration() call. ofono cancels the request
++     * when it removes the IMS atom; a late response must not reach it.
+      */
+     DBG("%s %u", self->slot, id);
++    qti_radio_ext_cancel(self->radio_ext, id);
+ }
+ 
+ static
+diff --git a/src/qti_radio_ext.c b/src/qti_radio_ext.c
+index a0ba275..39d2f81 100644
+--- a/src/qti_radio_ext.c
++++ b/src/qti_radio_ext.c
+@@ -888,6 +888,8 @@ qti_radio_ext_result_request_submit(
+             /* Success */
+             return req_id;
+         }
++        /* On failure the caller still owns user_data and frees it */
++        req->base.destroy = NULL;
+         g_hash_table_remove(self->requests, KEY(req_id));
+     }
+     return 0;
+-- 
+2.56.1.windows.1
+

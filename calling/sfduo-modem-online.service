@@ -1,0 +1,14 @@
+[Unit]
+Description=Put the modem online and on LTE before ModemManager starts
+After=ofono.service
+Wants=ofono.service
+Before=ModemManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=150
+ExecStart=/usr/local/sbin/sfduo-modem-online
+
+[Install]
+WantedBy=multi-user.target

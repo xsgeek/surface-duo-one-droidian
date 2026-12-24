@@ -1,0 +1,9 @@
+[Unit]
+Description=Check every minute that ofono answers
+
+[Timer]
+OnBootSec=90
+OnUnitInactiveSec=60
+
+[Install]
+WantedBy=timers.target

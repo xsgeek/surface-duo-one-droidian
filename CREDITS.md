@@ -15,6 +15,9 @@ item-shell, on 2026-09-29. Nothing of it is in here; `base/` is the set the port
 **Guido Günther** and the Phosh developers made [phosh, phoc and stevia](https://phosh.mobi). `patches/keyboard/0006`
 and `0007` are Guido Günther's speech button from stevia 0.59, brought to the version Droidian ships.
 
+**Jolla, Slava Monich and Marius Gripsgard** (UBports) wrote ofono-binder-plugin-ext-qti, which places calls over LTE.
+`dadrickpistachio` found the fix in `patches/qti/0001`.
+
 **The Droidian project** made the system all of this runs on, and packages these programs.
 
 **Vosk** (Alpha Cephei) recognises the speech. It is not included.

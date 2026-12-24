@@ -34,7 +34,7 @@ And also:
 
 *The pictures come from this project's simulator, running the same shell as the phone; the phone around them is drawn.*
 
-Everything in detail: [docs/BEHAVIOR.md](docs/BEHAVIOR.md).
+Everything in detail: [docs/BEHAVIOR.md](docs/BEHAVIOR.md). The story behind it: [the wiki](https://github.com/xsgeek/surface-duo-one-droidian/wiki).
 
 ## Is it for you?
 
@@ -46,7 +46,7 @@ take apart in software.
 | You may ask | Answer |
 |---|---|
 | Which phone? | The **first** Surface Duo (2020), with its bootloader unlocked. Not the Duo 2 |
-| Calls and texts? | Both work on our phone, over LTE with one US carrier. It took extra fixes that are **not in this repository yet**, so do not count on them. Emergency calls: never tested. Tones for phone menus and voicemail do not work. Wi-Fi calling: do not expect it |
+| Calls and texts? | Both work on our phone, over LTE with one US carrier. The fixes that took are in [`calling/`](calling/README.md). Other carriers: unknown. Emergency calls: never tested. Tones for phone menus and voicemail do not work. Wi-Fi calling: do not expect it |
 | My iPhone or Android apps? | No iPhone apps. Android apps could run through Waydroid; we have not tried. Many services work in the browser |
 | Banking, tap to pay? | Expect neither |
 | Camera, GPS, Bluetooth, pen? | The hardware port lists them as working. We have not tested all of them |
@@ -95,14 +95,16 @@ sudo bash install-shell.sh                          # on the phone; --restore un
 |---|---|
 | [docs/BUILDING.md](docs/BUILDING.md) | building, changing something, the simulator |
 | [docs/INSTALLING.md](docs/INSTALLING.md) | putting it on a phone, checking it, going back |
+| [calling/README.md](calling/README.md) | calls over LTE: what was wrong, installing, checking |
 | [docs/PATCHES.md](docs/PATCHES.md) | what each patch does |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | what we learned about the two panels, the hinge and the graphics driver |
 
 | Folder | What is in it | Whose |
 |---|---|---|
 | `base/` | 33 patches from the port that ours stand on: phoc 18, phosh 12, keyboard 3 | Ivan Verbovoy |
-| `patches/` | ours on top: phoc 15, phosh 13, keyboard 6, callaudiod 1 | this project; keyboard 0006 and 0007 come from Guido Günther |
+| `patches/` | ours on top: phoc 15, phosh 13, keyboard 6, callaudiod 1, and 2 for the plugin that places calls over LTE | this project; keyboard 0006 and 0007 come from Guido Günther |
 | `shell/` | helpers and style sheet, some of them the port's with changes | both |
+| `calling/` | what calls over LTE needed | this project |
 | `fingerprint/`, `speech/` | the login module and the Fingers app; the dictation service | this project |
 | `scripts/` | get the sources, build, install and undo, simulator | this project |
 
@@ -125,7 +127,7 @@ refuses others.
 | Double tap on Home for the open apps | Works on our phone, new |
 | Dictation, fingerprint for prompts and `sudo` | Works on our phone |
 | `scripts/phone/install-shell.sh` | Install and undo rehearsed on a copy of the system. Our phone was set up with earlier scripts |
-| The fixes that calls needed | Not in here yet |
+| Calls over LTE (`calling/`) | The fixes work on our phone with one US carrier. Their installer is new and rehearsed on a copy only |
 
 Known gaps are at the end of [docs/BEHAVIOR.md](docs/BEHAVIOR.md).
 

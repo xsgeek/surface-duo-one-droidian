@@ -1,0 +1,6 @@
+[Unit]
+Description=Restart ofono if it stops answering
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sfduo-ofono-watchdog

@@ -1,0 +1,10 @@
+[Unit]
+Description=Reconnect mobile data if the startup LTE switch dropped it
+After=sfduo-modem.service NetworkManager.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/sbin/sfduo-data-up
+
+[Install]
+WantedBy=multi-user.target

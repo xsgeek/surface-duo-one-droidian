@@ -115,3 +115,12 @@ current versions.
 | Patch | What it does |
 |---|---|
 | [0001](../patches/callaudiod/0001-cad-pulse-don-t-crash-when-no-input-port-is-availabl.patch) | no crash when the source has no usable input port |
+
+## The plugin for calls: ofono-binder-plugin-ext-qti
+
+Why they are needed: [`../calling/README.md`](../calling/README.md).
+
+| Patch | What it does |
+|---|---|
+| [0001](../patches/qti/0001-radio_ext-send-the-call-details-when-dialling.patch) | sends the call details when dialling; found by `dadrickpistachio` |
+| [0002](../patches/qti/0002-ims-a-late-answer-must-not-reach-a-freed-request.patch) | a late answer no longer reaches a request that is already freed, which crashed ofono |

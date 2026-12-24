@@ -1,0 +1,34 @@
+#!/usr/bin/python3
+"""Run a Qualcomm IMS helper inside the Halium container the way Android init would.
+
+usage: sfduo-ims-daemon imsdatadaemon|ims_rtp_daemon
+Droidian's /system/etc/init/init.disabled.rc overrides both services; calls over LTE need them.
+"""
+import os, socket, subprocess, sys
+
+NAME = sys.argv[1]
+# from /vendor/etc/init/*.rc: radio=1001 log=1007 wifi=1010 inet=3003 vendor_qti_diag=2901
+GROUPS = {"imsdatadaemon": [1001, 1010, 3003, 2901, 1007],
+          "ims_rtp_daemon": [1001, 2901, 3003, 1007]}[NAME]
+env = {"PATH": "/system/bin:/vendor/bin", "ANDROID_ROOT": "/system",
+       "ANDROID_DATA": "/data", "ANDROID_BOOTLOGO": "1"}
+pid = int(subprocess.check_output(["lxc-info", "-n", "android", "-p", "-H"]).split()[0])
+ns = [os.open(f"/proc/{pid}/ns/{n}", os.O_RDONLY) for n in ("pid", "mnt")]
+for fd in ns:
+    os.setns(fd, 0)
+if NAME == "imsdatadaemon":                 # socket ims_datad stream 0660 system radio
+    path = "/dev/socket/ims_datad"
+    if os.path.exists(path):
+        os.unlink(path)
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.bind(path)
+    os.chmod(path, 0o660)
+    os.chown(path, 1000, 1001)
+    os.set_inheritable(s.fileno(), True)
+    env["ANDROID_SOCKET_ims_datad"] = str(s.fileno())
+child = os.fork()                           # the pid namespace applies to children
+if child == 0:
+    os.chdir("/")
+    os.setgroups(GROUPS); os.setgid(1001); os.setuid(1001)
+    os.execve(f"/vendor/bin/{NAME}", [f"/vendor/bin/{NAME}"], env)
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) & 0xFF)

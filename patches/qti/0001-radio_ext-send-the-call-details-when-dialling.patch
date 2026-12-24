@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: xsgeek <xsgeek@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:46:12 -0500
+Subject: [PATCH] radio_ext: send the call details when dialling
+
+Without them, and with the call domain unknown, outgoing calls over LTE
+are not placed. The remedy was reported by a user of the plugin in its
+issue 1.
+---
+ src/qti_radio_ext.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/qti_radio_ext.c b/src/qti_radio_ext.c
+index 994db05..a0ba275 100644
+--- a/src/qti_radio_ext.c
++++ b/src/qti_radio_ext.c
+@@ -1149,7 +1149,7 @@ qti_radio_ext_dial_args(
+     }
+ 
+     dial_request_writer->call_details.call_type = QTI_RADIO_CALL_TYPE_VOICE;
+-    dial_request_writer->call_details.call_domain = QTI_RADIO_CALL_DOMAIN_UNKNOWN;
++    dial_request_writer->call_details.call_domain = QTI_RADIO_CALL_DOMAIN_AUTOMATIC;
+     dial_request_writer->call_details.extras_length = 0;
+ 
+     dial_request_writer->call_details.extras.count = 0;
+@@ -1169,7 +1169,7 @@ qti_radio_ext_dial_args(
+     dial_request_writer->call_details.cause_code = 0; // none
+     dial_request_writer->call_details.rtt_mode = 0;
+ 
+-    dial_request_writer->has_call_details = FALSE;
++    dial_request_writer->has_call_details = TRUE;
+     dial_request_writer->has_is_conference_uri = FALSE;
+     dial_request_writer->is_conference_uri = FALSE;
+     dial_request_writer->has_is_call_pull = FALSE;
+-- 
+2.56.1.windows.1
+

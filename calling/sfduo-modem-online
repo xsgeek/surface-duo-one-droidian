@@ -1,0 +1,18 @@
+#!/bin/sh
+M=/ril_0
+o() { busctl --system --timeout=8 call org.ofono "$M" "$@" 2>/dev/null; }
+w() { n=$1; shift; while [ "$n" -gt 0 ]; do "$@" && return 0; sleep 1; n=$((n-1)); done; return 1; }
+has_modem() { o org.ofono.Modem GetProperties >/dev/null; }
+online()    { o org.ofono.Modem GetProperties | grep -q '"Online" b true'; }
+sim_ready() { o org.ofono.SimManager GetProperties | grep -q '"PinRequired"'; }
+settings()  { o org.ofono.RadioSettings GetProperties | grep -q '"TechnologyPreference"'; }
+lte()       { o org.ofono.RadioSettings GetProperties | grep -q '"TechnologyPreference" s "lte"'; }
+reg()       { o org.ofono.NetworkRegistration GetProperties | grep -qE '"Status" s "(registered|roaming)"'; }
+w 60 has_modem || { echo "no modem in ofono"; exit 0; }
+w 15 sim_ready || echo "SIM not ready"
+online || o org.ofono.Modem SetProperty sv Online b true >/dev/null
+w 20 online || echo "modem not online"
+w 15 settings && { lte || { o org.ofono.RadioSettings SetProperty sv TechnologyPreference s lte >/dev/null; sleep 2; }; }
+w 15 reg || echo "not registered yet"
+echo "modem ready for ModemManager"
+exit 0

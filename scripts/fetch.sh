@@ -1,5 +1,5 @@
 #!/bin/bash
-# fetch.sh [FOLDER]: get the four programs at their pinned commits, put the patches on as commits (base first, then
+# fetch.sh [FOLDER]: get the programs at their pinned commits, put the patches on as commits (base first, then
 # patches), and get the port. Needs git and the internet, no root. Default folder: work/src.
 set -euo pipefail
 T=$(cd "$(dirname "$0")/.." && pwd); D=${1:-$T/work/src}; . "$T/scripts/sources.env"; mkdir -p "$D"; D=$(cd "$D" && pwd)
@@ -16,4 +16,5 @@ patched phoc "$PHOC_COMMIT" phoc
 patched phosh "$PHOSH_COMMIT" phosh
 patched keyboard "$KEYBOARD_COMMIT" phosh-osk-stub
 patched callaudiod "$CALLAUDIOD_COMMIT" callaudiod
+patched qti "$QTI_COMMIT" ofono-binder-plugin-ext-qti
 at port "$PORT_COMMIT" $PORT_URLS; echo "port: ${PORT_COMMIT:0:7}"

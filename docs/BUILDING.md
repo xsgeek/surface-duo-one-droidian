@@ -5,7 +5,7 @@ over an image of the phone's root file system, which is only read.
 
 ## What you need
 
-- An **arm64** Linux machine with root, `git`, overlayfs and loop mounts. WSL on Windows on Arm works. About 10 GB of disk.
+- An **arm64** Linux machine with root, `git`, overlayfs and loop mounts. WSL on Windows on Arm works. About 8 GB of disk, the download included.
 - `ROOTFS.img`: an ext4 image of the **Droidian 102** root file system. The nightly for `api30 arm64` (phosh phone) has it as
   `data/rootfs.img`. The versions of the four programs must be the ones the installer checks for; a newer nightly will not do.
 - The internet, for the sources and Droidian's packages.
@@ -16,10 +16,10 @@ over an image of the phone's root file system, which is only read.
 sudo scripts/build.sh /path/to/ROOTFS.img
 ```
 
-- `scripts/fetch.sh` gets phoc, phosh, phosh-osk-stevia and callaudiod at the commits in `scripts/sources.env`, puts
+- `scripts/fetch.sh` gets phoc, phosh, phosh-osk-stevia, callaudiod and the plugin for calls at the commits in `scripts/sources.env`, puts
   `base/` and then `patches/` on them as commits, and gets the port. It needs no root and can be run alone.
 - If installing the build tools changes one of the phone's libraries, the build stops: the result would not fit.
-- The result is `out/shell`, `out/fingerprint` and `out/speech`. `work/` is kept for the next build; remove it to start
+- The result is `out/shell`, `out/calling`, `out/fingerprint` and `out/speech`. `work/` is kept for the next build; remove it to start
   clean.
 
 ## Changing something

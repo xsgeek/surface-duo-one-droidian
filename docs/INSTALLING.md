@@ -41,6 +41,11 @@ They take screenshots, so close anything private. Only then fold it by hand.
 **If the screens stay dark:** open the phone flat, wait 20 seconds, and over SSH as the session's user:
 `WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/$(id -u) wlr-randr --output HWCOMPOSER-1 --custom-mode 2784x1800@60`
 
+## Calls over LTE
+
+Copy `out/calling`, then `sudo bash calling/install-calling.sh`, and restart the phone. What it does, how to check it and what is
+untested: [`../calling/README.md`](../calling/README.md).
+
 ## A finger for prompts and sudo
 
 Read [`../fingerprint/README.md`](../fingerprint/README.md) first. Copy `out/fingerprint`, **keep a root SSH session open**, and:
@@ -67,5 +72,6 @@ it. It needs a `/userdata` partition with room for the model.
 ## Droidian upgrades
 
 An upgrade of phoc, phosh or the keyboard overwrites the program with Droidian's, and the port's scripts then leave it
-alone. The two-screen behavior is gone until the patches are built for the new version. An upgrade of the port's package
+alone. The two-screen behavior is gone until the patches are built for the new version. An upgrade of ofono may no longer fit the
+plugin for calls. An upgrade of the port's package
 replaces the helpers; install again after it.

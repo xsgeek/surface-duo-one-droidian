@@ -1,0 +1,19 @@
+#!/bin/sh
+# ofonod can hang inside its own crash handler, so Restart=on-failure never fires.
+# If it misses two D-Bus pings, kill it (systemd restarts it) and bring the modem back online.
+ping_ofono() { busctl --system --timeout=20 call org.ofono / org.ofono.Manager GetModems >/dev/null 2>&1; }
+st=$(systemctl is-active ofono)
+[ "$st" = activating ] && exit 0
+if [ "$st" != active ]; then
+    # ofonod exits 0 when it loses the bus name race, and Restart=on-failure ignores that
+    echo "ofono is not running - starting it"
+    systemctl start ofono; sleep 5; systemctl restart --no-block sfduo-modem; exit 0
+fi
+ping_ofono && exit 0
+sleep 5
+ping_ofono && exit 0
+echo "ofonod is not answering - killing it"
+systemctl kill -s KILL ofono
+sleep 8
+systemctl is-active -q ofono || systemctl restart ofono
+systemctl restart --no-block sfduo-modem

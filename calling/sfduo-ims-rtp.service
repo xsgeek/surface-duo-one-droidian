@@ -1,0 +1,13 @@
+[Unit]
+Description=Qualcomm IMS helper ims_rtp_daemon (voice over LTE), disabled by Droidian's init.disabled.rc
+After=lxc@android.service sfduo-ims-data.service
+Requires=lxc@android.service
+
+[Service]
+ExecStartPre=/bin/sh -c 'for i in $(seq 60); do [ "$(getprop vendor.ims.DATA_DAEMON_STATUS)" = 1 ] && exit 0; sleep 1; done; exit 1'
+ExecStart=/usr/local/sbin/sfduo-ims-daemon ims_rtp_daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
