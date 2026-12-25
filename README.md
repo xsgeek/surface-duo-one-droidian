@@ -16,6 +16,21 @@ belongs to you: open source where that is possible today, and honest about where
 [What it does](#what-it-does) · [Is it for you?](#is-it-for-you) · [What is not open source](#what-is-not-open-source) ·
 [For developers](#for-developers) · [Status](#status) · [Credits](#credits-and-license)
 
+## AI Usage and Thoughts
+
+Greetings Programs
+
+So I think we need to talk first about AI and it's usage here in this project. 
+First thing and this is Important, this section here, and only this section, what you are now reading, was added by me, the user who created this repository. Every word, every punctuation, is from my own human mind and keyboard typing using my fingers (though let's be honest, you actually have to take that on trust, because AI passes the Turing test today as it is).
+
+I don't believe AI is the end of the world, neither do I believe AI is a savior of the world. It is a tool and current human world society means it is here to stay and will be used, for good or bad. So I'll use it for good where I can and resist using it for evil. That's why this project is mostly, if I'm being honest, the work of Claude and Unsloth and their models. I planned the project and set the roadmap. I compared the differing options and considered pros and cons, but only those options / solutions and the pros and cons that AI (Claude) could find and document for me. I can't say that Claude did a better job researching then some really smart computer scientists out there, but I can say with absolute certainty, Claude did a MUCH better job finding options and looking up those pros and cons for me to consider, in less than 2 hours of back and forth and questions then I could have done in 2 weeks of lone Google searching.
+
+My 31 year career has been as a software programmer, mostly for the Microsoft Development Stack. I still can make `DOS` command line sing, but I just didn't have room left in my brain for in depth CLI knowledge for `Powershell`, or `Bash`, or flavors of `sudo` `linux` commands. AI has made those worlds available to me with minimal impedance. I know how I would accomplish a task in `DOS`, I tell AI what I want to do, and it figures out for the system and for the task, what is the best CLI to use, and script, and can even flop back and forth in the same script between the differing syntaxes. It has been world changing for me and at a fraction of the time.
+
+### AI Slop
+
+So like many a programmer I've know over the years I am definitely on the OCD - Autistic Spectrum, no question about that. What Normies call "Slop" I call "wow, finally someone knows how to explain things to me...". I not only like AI Slop, I think the world needs more of it. AI tells me the important stuff I need to know and even knows the inherent questions that arise from the embedded assumptions, and discusses and explains those as well. The documentation, including the Wiki, here on this project, other than this one section, is completely written by Claude. And I think it is FANTASTIC.
+
 ## What it does
 
 | | |
