@@ -2,9 +2,9 @@
 # build-kernel.sh: the Surface Duo's kernel (4.14.357) with its sound and Wi-Fi modules.
 # Runs on Arm64 and on Intel/AMD Linux, WSL included: Ubuntu 24.04 with
 #   apt install clang-18 lld-18 llvm-18 build-essential binutils-aarch64-linux-gnu bc bison flex libssl-dev libelf-dev python3 git curl kmod rsync cpio
-# Needs no root, about 9 GB, and touches no phone. Settings: WORK (./work), JOBS (all), CLANG (18), NAME (part of the release name).
+# Needs no root, about 6 GB, and touches no phone. Settings: WORK (./work), JOBS (all), CLANG (18), SUFFIX (c18: the end of the release name).
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd); WORK=$(realpath -m "${WORK:-$here/work}"); J=${JOBS:-$(nproc)}; v=${CLANG:-18}; export AZBUILDVER=${NAME:-c18}
+here=$(cd "$(dirname "$0")" && pwd); WORK=$(realpath -m "${WORK:-$here/work}"); J=${JOBS:-$(nproc)}; v=${CLANG:-18}; export AZBUILDVER=${SUFFIX:-c18}
 LINEAGE=4a6b6ab5a1e403c66326d8591d9f8f357c8a1eb7      # LineageOS android_kernel_qcom_sm8150, branch lineage-20
 QUALCOMM=f9be2ad0aedd9a6fd60333fecbfaa79d966a1d1f     # the Qualcomm commit Microsoft's sources stand on, part of the same repository
 KERNEL=$(cat "$here/COMMIT")                         # our branch, in duo-on-lineage.bundle
@@ -19,9 +19,10 @@ if [ ! -d "$K/.git" ]; then git init -q "$K"; git -C "$K" remote add origin http
 if ! git -C "$K" cat-file -e "$KERNEL^{commit}" 2> /dev/null; then
   git -C "$K" fetch -q --depth 1 origin $LINEAGE $QUALCOMM
   git -C "$K" update-ref refs/heads/lineage $LINEAGE; git -C "$K" update-ref refs/heads/qualcomm $QUALCOMM
-  git -C "$K" fetch -q "$here/duo-on-lineage.bundle" duo:duo
+  git -C "$K" fetch -q "$here/duo-on-lineage.bundle" "duo:refs/remotes/bundle/duo"
+  git -C "$K" checkout -q -b "duo-${KERNEL:0:12}" "$KERNEL"   # only the first time: later runs build what is checked out, your changes included
 fi
-[ "$(git -C "$K" rev-parse HEAD 2> /dev/null)" = "$KERNEL" ] || git -C "$K" checkout -q "$KERNEL"
+[ "$(git -C "$K" rev-parse HEAD)" = "$KERNEL" ] && git -C "$K" diff --quiet HEAD || echo "note: building your own changes, not $KERNEL as it is"
 for p in "qcacld-3.0 qcacld-3..0" "qca-wifi-host-cmn qca-wifi-host-cmn" "fw-api fw-api"; do set -- $p
   [ -f "$W/.$1" ] || { rm -rf "${W:?}/$1"; mkdir -p "$W/$1"; curl -fsSL --retry 5 "https://codeload.github.com/xsgeek/surface-duo-oss-platform.vendor.qcom-opensource.wlan.$2/tar.gz/refs/heads/$MS" | tar -xz -C "$W/$1" --strip-components=1; touch "$W/.$1"; }
 done
