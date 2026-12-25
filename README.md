@@ -132,6 +132,7 @@ sudo bash install-shell.sh                          # on the phone; --restore un
 | [docs/INSTALLING.md](docs/INSTALLING.md) | putting it on a phone, checking it, going back |
 | [kernel/README.md](kernel/README.md) | the kernel: building it, trying it, what is in it |
 | [calling/README.md](calling/README.md) | calls over LTE: what was wrong, installing, checking |
+| [shutdown/README.md](shutdown/README.md) | why restarting could hang, and the remedy |
 | [docs/PATCHES.md](docs/PATCHES.md) | what each patch does |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | what we learned about the two panels, the hinge and the graphics driver |
 
@@ -142,6 +143,7 @@ sudo bash install-shell.sh                          # on the phone; --restore un
 | `shell/` | helpers and style sheet, some of them the port's with changes | both |
 | `kernel/` | the kernel, 4.14.357: our commits as a git bundle, the build script | Microsoft, LineageOS, Qualcomm and the port; the merge is ours |
 | `calling/` | what calls over LTE needed | this project |
+| `shutdown/` | a restart that does not get stuck while the screen is off | this project |
 | `fingerprint/`, `speech/` | the login module and the Fingers app; the dictation service | this project |
 | `scripts/` | get the sources, build, install and undo, simulator | this project |
 
@@ -165,6 +167,7 @@ refuses others.
 | Dictation, fingerprint for prompts and `sudo` | Works on our phone |
 | Kernel 4.14.357, built with clang 18 | Runs on our phone since 25 December 2026, new. The build is tried on Arm64 and on Intel |
 | `scripts/phone/install-shell.sh` | Install and undo rehearsed on a copy of the system. Our phone was set up with earlier scripts |
+| Restart and power-off with the screen off (`shutdown/`) | Works on our phone. The installer is new and tried on a PC only |
 | Calls over LTE (`calling/`) | The fixes work on our phone with one US carrier. Their installer is new and rehearsed on a copy only |
 
 Known gaps are at the end of [docs/BEHAVIOR.md](docs/BEHAVIOR.md).

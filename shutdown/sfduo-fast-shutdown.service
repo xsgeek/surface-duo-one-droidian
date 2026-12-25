@@ -1,0 +1,11 @@
+[Unit]
+Description=sfduo: normal kernel wait times for the shutdown (at its start)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/sbin/sfduo-fast-shutdown
+
+[Install]
+WantedBy=multi-user.target

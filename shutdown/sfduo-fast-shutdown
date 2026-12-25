@@ -1,0 +1,9 @@
+#!/bin/sh
+# Normal RCU speed for the shutdown; 2 is this kernel's own default (HZ=300, 8 CPUs)
+P=/sys/module/rcutree/parameters
+r() { cat $P/jiffies_till_first_fqs $P/jiffies_till_next_fqs /sys/kernel/rcu_normal /sys/kernel/rcu_expedited 2>/dev/null | tr '\n' ' '; }
+b=$(r)
+for f in first next; do echo 2 > $P/jiffies_till_${f}_fqs; done
+echo 0 > /sys/kernel/rcu_normal; echo 1 > /sys/kernel/rcu_expedited
+echo "RCU was $b now $(r)"
+exit 0
