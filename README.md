@@ -106,7 +106,8 @@ Linux reaches them through [libhybris](https://github.com/libhybris/libhybris). 
 
 - Those parts no longer get updates. Security holes in them stay open, however fresh the Linux above them is.
 - The modem and the firmware cannot be inspected by us or by you.
-- The kernel is Microsoft's published 4.14, with patches. It is open source, but old.
+- The kernel is a 4.14, a series that kernel.org no longer updates. Ours is Microsoft's, merged with the 4.14.357 that LineageOS
+  maintains. It is open source, but the closed drivers keep us from moving to a much newer one.
 
 Not closed, but not built here: the speech recogniser [Vosk](https://alphacephei.com/vosk/) is open source, and you add its
 ready-made library and language model yourself.
@@ -114,12 +115,13 @@ ready-made library and language model yourself.
 ## For developers
 
 This repository holds the shell's side: patches, helpers, documentation, a build that needs one command, and a simulator, so that
-**you can work on it without a Duo**. The hardware side is the
+**you can work on it without a Duo**. It also builds the [kernel](kernel/README.md), on Arm or on an ordinary PC. The rest of the hardware side is the
 [Surface Duo port of Droidian](https://github.com/alghiffaryfa19/surfaceduo-droidian), which has to be on the phone first. **Read its
 [safety guide](https://github.com/alghiffaryfa19/surfaceduo-droidian/blob/main/docs/SAFETY.md) before you touch a phone.**
 
 ```
-sudo scripts/build.sh ROOTFS.img                    # on an arm64 Linux machine
+sudo scripts/build.sh ROOTFS.img                    # the shell, on an arm64 Linux machine
+bash kernel/build-kernel.sh                         # the kernel, on arm64 or Intel/AMD
 sudo scripts/lab/run.sh ROOTFS.img turns double-tap # try it without a phone; pictures in work/lab
 sudo bash install-shell.sh                          # on the phone; --restore undoes it
 ```
@@ -128,6 +130,7 @@ sudo bash install-shell.sh                          # on the phone; --restore un
 |---|---|
 | [docs/BUILDING.md](docs/BUILDING.md) | building, changing something, the simulator |
 | [docs/INSTALLING.md](docs/INSTALLING.md) | putting it on a phone, checking it, going back |
+| [kernel/README.md](kernel/README.md) | the kernel: building it, trying it, what is in it |
 | [calling/README.md](calling/README.md) | calls over LTE: what was wrong, installing, checking |
 | [docs/PATCHES.md](docs/PATCHES.md) | what each patch does |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | what we learned about the two panels, the hinge and the graphics driver |
@@ -137,6 +140,7 @@ sudo bash install-shell.sh                          # on the phone; --restore un
 | `base/` | 33 patches from the port that ours stand on: phoc 18, phosh 12, keyboard 3 | Ivan Verbovoy |
 | `patches/` | ours on top: phoc 15, phosh 13, keyboard 6, callaudiod 1, and 2 for the plugin that places calls over LTE | this project; keyboard 0006 and 0007 come from Guido Günther |
 | `shell/` | helpers and style sheet, some of them the port's with changes | both |
+| `kernel/` | the kernel, 4.14.357: our commits as a git bundle, the build script | Microsoft, LineageOS, Qualcomm and the port; the merge is ours |
 | `calling/` | what calls over LTE needed | this project |
 | `fingerprint/`, `speech/` | the login module and the Fingers app; the dictation service | this project |
 | `scripts/` | get the sources, build, install and undo, simulator | this project |
@@ -159,6 +163,7 @@ refuses others.
 | One-screen mode, the other screen off | Works on our phone |
 | Double tap on Home for the open apps | Works on our phone, new |
 | Dictation, fingerprint for prompts and `sudo` | Works on our phone |
+| Kernel 4.14.357, built with clang 18 | Runs on our phone since 25 December 2026, new. The build is tried on Arm64 and on Intel |
 | `scripts/phone/install-shell.sh` | Install and undo rehearsed on a copy of the system. Our phone was set up with earlier scripts |
 | Calls over LTE (`calling/`) | The fixes work on our phone with one US carrier. Their installer is new and rehearsed on a copy only |
 

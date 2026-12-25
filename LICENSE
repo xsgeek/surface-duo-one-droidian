@@ -7,6 +7,9 @@ This repository has several licenses, by part:
   a BSD license; our changes are under the license of the file they change.
   (LICENSES/GPL-2.0.txt)
 - fingerprint/ and speech/: GPL-3.0-or-later (LICENSES/GPL-3.0.txt)
+- kernel/: the Linux kernel and the changes to it are GPL-2.0 (LICENSES/GPL-2.0.txt);
+  the patch for the Wi-Fi driver is under the license of the files it changes;
+  build-kernel.sh and put-in-boot-image.py are MIT (LICENSES/MIT.txt)
 - shell/, calling/ and scripts/: MIT (LICENSES/MIT.txt)
     Copyright (c) 2026 Ivan Verbovoy   (the parts from the Surface Duo port)
     Copyright (c) 2026 xsgeek          (changes and new files)

@@ -1,5 +1,8 @@
 # Building
 
+This page is about the shell and the other programs. The kernel is separate, and also builds on Intel and AMD:
+[kernel/README.md](../kernel/README.md).
+
 The programs have to be built against exactly the libraries on the phone. `build.sh` does that in a copy-on-write layer
 over an image of the phone's root file system, which is only read.
 
