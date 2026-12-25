@@ -155,6 +155,13 @@ refuses others.
 
 Known gaps are at the end of [docs/BEHAVIOR.md](docs/BEHAVIOR.md).
 
+## Support this project
+
+If Droidian on the Surface Duo is useful to you, you can help keep it going:
+
+- [Sponsor me on GitHub](https://github.com/sponsors/xsgeek)
+- [Buy me a coffee](https://buymeacoffee.com/xsgeek)
+
 ## Credits and license
 
 This stands on the work of **Ivan Verbovoy**, who brought Droidian to the Surface Duo, of **the Droidian project**, and of **Guido
