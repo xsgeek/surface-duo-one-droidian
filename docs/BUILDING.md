@@ -50,6 +50,7 @@ graphics chip), an assertion in `phoc_input_update_cursor_focus` when the lab en
 | `nav-bar-landscape`, `nav-bar-portrait-folded`, `nav-bar-cards` | the home bar |
 | `fold-launcher`, `power-fold` | folding; the power button hit while folding |
 | `double-tap` | Home tapped twice, with both screens, one, and in portrait |
+| `home-comes-back` | from the overview to the launcher beside one app, and the app's card after 30 s |
 | `pictures` | the pictures in the README |
 | `call`, `speech` | an incoming call; the speech button (see its first lines) |
 

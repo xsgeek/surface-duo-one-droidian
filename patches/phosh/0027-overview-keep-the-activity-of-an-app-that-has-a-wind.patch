@@ -1,0 +1,45 @@
+From bebe2107eb2284d86a9d7c9bcc53af0af56f854d Mon Sep 17 00:00:00 2001
+From: xsgeek <xsgeek@proton.me>
+Date: Fri, 25 Dec 2026 13:23:43 -0500
+Subject: [PATCH 27/27] overview: keep the activity of an app that has a window
+
+The check that takes an app off the list of those being launched was the wrong
+way around, so 30 s after its start every app was reported as not having opened
+a window. The overview then removed its activity, unless it had a thumbnail.
+---
+ src/overview.c         | 5 +++--
+ src/toplevel-manager.c | 2 +-
+ 2 files changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/src/overview.c b/src/overview.c
+index 57a505e..56f817a 100644
+--- a/src/overview.c
++++ b/src/overview.c
+@@ -671,8 +671,9 @@ on_toplevel_missing (PhoshOverview *self, GAppInfo *info)
+   if (!activity)
+     return;
+ 
+-  /* Activity is not a splash screen, so keep it */
+-  if (phosh_activity_get_has_thumbnail (activity))
++  /* Activity is not a splash screen, so keep it. A window nobody has seen in
++   * the overview yet has no thumbnail. */
++  if (get_toplevel_from_activity (activity))
+     return;
+ 
+   g_warning ("App %s didn't present a toplevel, hiding splash", g_app_info_get_id (info));
+diff --git a/src/toplevel-manager.c b/src/toplevel-manager.c
+index 2751108..72a75d0 100644
+--- a/src/toplevel-manager.c
++++ b/src/toplevel-manager.c
+@@ -123,7 +123,7 @@ remove_from_launching (PhoshToplevelManager *self, PhoshToplevel *toplevel)
+   const char *app_id;
+ 
+   app_id = phosh_toplevel_get_app_id (toplevel);
+-  if (app_id)
++  if (!app_id)
+     return;
+ 
+   needle = G_APP_INFO (phosh_get_desktop_app_info_for_app_id (app_id));
+-- 
+2.43.0
+

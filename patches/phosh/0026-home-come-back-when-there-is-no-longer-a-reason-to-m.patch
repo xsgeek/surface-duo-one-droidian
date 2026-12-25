@@ -1,0 +1,44 @@
+From 706f4bf9ad454759fdb73e40f9c7b4caa428ae59 Mon Sep 17 00:00:00 2001
+From: xsgeek <xsgeek@proton.me>
+Date: Fri, 25 Dec 2026 13:23:43 -0500
+Subject: [PATCH 26/27] home: come back when there is no longer a reason to
+ move
+
+Home fades out before it moves between one panel and the whole display. When
+the panels it is to cover changed back during the fade, it had nothing to move
+for and stayed invisible, while it counted as shown: no icons, and the home
+button did nothing. Going from the overview to the launcher beside one app does
+that.
+---
+ src/home.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/src/home.c b/src/home.c
+index e1095ef..17d6369 100644
+--- a/src/home.c
++++ b/src/home.c
+@@ -146,6 +146,7 @@ phosh_home_update_home_bar (PhoshHome *self)
+ #define PHOSH_HOME_FADE_IN_MS     180
+ 
+ static void phosh_home_sync_panels (PhoshHome *self);
++static void phosh_home_hide_reflow (PhoshHome *self);
+ 
+ 
+ /* stopped from here, an animation's done callback has nothing to do */
+@@ -229,6 +230,13 @@ fade_out_done_cb (PhoshHome *self)
+   /* out of sight now: take the new place */
+   self->reflow_ready = TRUE;
+   phosh_home_sync_panels (self);
++
++  /* The reason to move can go away while home fades: it stays where it is
++   * then, and has to be seen again. */
++  if (self->reflow_ready) {
++    self->reflow_ready = FALSE;
++    phosh_home_hide_reflow (self);
++  }
+ }
+ 
+ 
+-- 
+2.43.0
+

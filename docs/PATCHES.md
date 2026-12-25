@@ -88,6 +88,8 @@ current versions.
 | [0023](../patches/phosh/0023-nav-bar-a-button-that-moves-the-active-window-to-the.patch) | a fourth button on that bar, with two panels in use: moves the window in use to the other one (needs phoc 0028) |
 | [0024](../patches/phosh/0024-screen-saver-manager-ignore-the-power-button-while-t.patch) | the power button does not blank the display while the hinge turns and for a second after (`sfduo-posture`): the hand that folds hits it |
 | [0025](../patches/phosh/0025-nav-bar-home-tapped-twice-shows-the-overview.patch) | the home button tapped twice shows the overview, like pulling the bar up; a single tap waits 250 ms for the second |
+| [0026](../patches/phosh/0026-home-come-back-when-there-is-no-longer-a-reason-to-m.patch) | home no longer stays invisible, without icons, when the panels it was to cover change back while it fades (from the overview to the launcher beside one app) |
+| [0027](../patches/phosh/0027-overview-keep-the-activity-of-an-app-that-has-a-wind.patch) | an app started from its icon keeps its card in the overview; it was removed after 30 s as if the app had not opened a window |
 
 ## phosh-osk-stevia, the keyboard
 
