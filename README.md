@@ -31,6 +31,15 @@ My 31 year career has been as a software programmer, mostly for the Microsoft De
 
 So like many a programmer I've know over the years I am definitely on the OCD - Autistic Spectrum, no question about that. What Normies call "Slop" I call "wow, finally someone knows how to explain things to me...". I not only like AI Slop, I think the world needs more of it. AI tells me the important stuff I need to know and even knows the inherent questions that arise from the embedded assumptions, and discusses and explains those as well. The documentation, including the Wiki, here on this project, other than this one section, is completely written by Claude. And I think it is FANTASTIC.
 
+I did find one instruction really important to put into claude.md and codex.md 
+
+```
+## Replies
+When answers contain several related details or exceed 100 characters, add a short simplified explanation at the bottom labeled "In simple terms:".
+```
+
+This can really help with verbose
+
 ## What it does
 
 | | |
