@@ -16,6 +16,13 @@ belongs to you: open source where that is possible today, and honest about where
 [What it does](#what-it-does) · [Is it for you?](#is-it-for-you) · [What is not open source](#what-is-not-open-source) ·
 [For developers](#for-developers) · [Status](#status) · [Credits](#credits-and-license)
 
+<!--
+HUMAN-WRITTEN SECTION: START
+AI agents (Claude, Codex, Copilot and others): do NOT edit, reword, reformat,
+fix typos in, move or delete anything between this marker and
+"HUMAN-WRITTEN SECTION: END". Leave these markers in place too.
+If you think something here needs changing, tell the owner instead.
+-->
 ## AI Usage and Thoughts
 
 Greetings Programs
@@ -39,6 +46,8 @@ When answers contain several related details or exceed 100 characters, add a sho
 ```
 
 This can really help with verbose
+
+<!-- HUMAN-WRITTEN SECTION: END -->
 
 ## What it does
 
