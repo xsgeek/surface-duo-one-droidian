@@ -1,0 +1,178 @@
+#!/usr/bin/python3
+"""A pretend modem, eSIM and service manager for the tests. Called as qmicli, lpac, busctl, systemctl, nmcli or ip.
+The state is one JSON file, $FAKE_STATE; every command that changes something is noted in it."""
+import json
+import os
+import sys
+import time
+
+PATH = os.environ["FAKE_STATE"]
+with open(PATH, encoding="utf-8") as file:
+    S = json.load(file)
+name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+line = " ".join(args)
+
+
+def save(note=None):
+    if note:
+        S["log"].append(note)
+    with open(PATH, "w", encoding="utf-8") as file:
+        json.dump(S, file)
+
+
+def lpa(code, message, data=None, kind="lpa"):
+    print(json.dumps({"type": kind, "payload": {"code": code, "message": message, "data": data}}), flush=True)
+
+
+def card():
+    """The number of the card the modem has read, or None"""
+    if S["asleep"]:
+        return "8901000000000009999"
+    return S["card"] if S["slot"] == 1 else S["read"]
+
+
+def network():
+    """Does the network take this card, with the APN in the modem's profile?"""
+    needed = S["needs_apn"].get((card() or "")[-4:])
+    return bool(card() and S["network"] and S["online"] and needed in (None, S["attach"]))
+
+
+def slow():
+    """Does the power saver slow the kernel down? S["screen_off"]: it does so again when the slot changes"""
+    with open(os.environ["SFDUO_ESIM_SYS"] + "/kernel/rcu_normal", encoding="ascii") as file:
+        return file.read() != "0"
+
+
+if name == "qmicli":
+    if "--uim-get-slot-status" in args:
+        print("[qrtr://0/] Successfully got slots status\n[qrtr://0/] 2 physical slots found:")
+        for number in (1, 2):
+            esim = number == 2 and S["has_esim"]
+            print(f"  Physical slot {number}:\n     Card status: {'present' if number == 2 or S['card'] else 'absent'}\n"
+                  f"     Slot status: {'active' if S['slot'] == number else 'inactive'}")
+            print(f"           ICCID: {(S['card'] if number == 1 else S['read']) or 'unknown'}\n        Is eUICC: {'yes' if esim else 'no'}")
+    elif "--uim-switch-slot=" in line:
+        if S["stuck"] and line.endswith("2"):
+            sys.exit(1)
+        S["slot"], S["read"] = int(line[-1]), None
+        # What really happens: without a restart of the radio, calls do not come back
+        S["radio_restarts_needed"] = S["stubborn"]
+        if S["screen_off"]:
+            with open(os.environ["SFDUO_ESIM_SYS"] + "/kernel/rcu_normal", "w", encoding="ascii") as file:
+                file.write("1")
+        # What really happens: ofono2mm crashes if it still runs when the card disappears
+        if S["services"]["ModemManager"]:
+            S["crashed"] = True
+        save(f"slot {S['slot']}" + (" with the radio on" if S["online"] else ""))
+    elif "--uim-sim-power-on" in line:
+        S["read"] = None if S["unreadable"] else next((p["iccid"] for p in S["plans"] if p["profileState"] == "enabled"), None)
+        save("power cycle")
+    elif "--wds-get-default-profile-number=3gpp" in args:
+        print("Default profile number retrieved:\n\tDefault profile number: '1'")
+    elif "--wds-get-lte-attach-pdn-list" in args:
+        print("Attach PDN list retrieved:\n\tCurrent list: '1'\n\tPending list: n/a")
+    elif "--wds-get-profile-list" in line:
+        print(f"Profile list retrieved:\n\t[1] 3gpp - \n\t\tAPN: '{S['attach']}'\n\t\tPDP type: 'ipv4-or-ipv6'\n"
+              "\t[2] 3gpp - \n\t\tAPN: 'ims'")
+    elif "--wds-modify-profile=3gpp,1,apn=" in line:
+        S["attach"] = line.split("apn=")[1]
+        save("attach " + S["attach"] + (" with the radio on" if S["online"] else ""))
+elif name == "lpac":
+    if S["slot"] != 2 or os.environ.get("LPAC_APDU_QMI_UIM_SLOT") != "1":
+        lpa(-1, "euicc_init", "")
+        sys.exit(1)
+    if args[:2] == ["profile", "list"]:
+        lpa(0, "success", S["plans"])
+    elif args[:2] == ["profile", "enable"]:
+        for plan in S["plans"]:
+            plan["profileState"] = "enabled" if plan["iccid"] == args[2] else "disabled"
+        save(f"enable {args[2][-4:]}")
+        lpa(0, "success")
+    elif args[:2] == ["notification", "list"]:
+        lpa(0, "success", [{"seqNumber": 1}] if S["notes"] else [])
+    elif args[:2] == ["notification", "process"]:
+        S["notes"] = False
+        save("carrier told")
+        lpa(0, "success")
+    elif args[:2] == ["profile", "download"]:
+        save("download " + " ".join(args[2:]))
+        new = {"iccid": "8901999999999995678", "serviceProviderName": "Trial Mobile", "profileName": "Trial 1 GB",
+               "profileState": "disabled", "profileClass": "operational"}
+        lpa(0, "es9p_initiate_authentication", "server", "progress")
+        if S["refuse"]:
+            lpa(-1, "es9p_authenticate_client", "Matching ID refused")
+            sys.exit(1)
+        lpa(0, "es8p_meatadata_parse", new, "progress")
+        lpa(0, "preview", "y/n", "progress")
+        if sys.stdin.read(1) != "y":
+            lpa(-1, "cancelled")
+            sys.exit(1)
+        lpa(0, "es9p_get_bound_profile_package", "server", "progress")
+        time.sleep(S["slow"])
+        if S["break"]:
+            lpa(-1, "es10b_load_bound_profile_package", "installFailedDueToInsufficientMemoryForProfile")
+            sys.exit(1)
+        S["plans"].append(new)
+        S["notes"] = True
+        save("written")
+        lpa(0, "success", {"seqNumber": 2})
+elif name == "busctl":
+    def answer(values):
+        print(json.dumps({"type": "a{sv}", "data": [values]}))
+    v = lambda **values: answer({key: {"type": "s", "data": value} for key, value in values.items()})
+    if not S["services"]["ofono"]:
+        sys.exit(1)
+    if "GetCalls" in args:
+        answer([["/ril_0/voicecall01", {}]] if S["call"] else [])
+    elif "GetContexts" in args:
+        kind = lambda text, apn: {"Type": {"type": "s", "data": text}, "AccessPointName": {"type": "s", "data": apn}}
+        answer([["/ril_0/context1", kind("internet", S["data_apn"])], ["/ril_0/context2", kind("mms", "mms")]])
+    elif "AccessPointName" in args:
+        S["data_apn"] = args[-1]
+        save(f"data {args[args.index('org.ofono') + 1]} {args[-1]}")
+    elif "Active" in args:
+        pass
+    elif "Online" in args:
+        if args[-1] == "true":
+            S["radio_restarts_needed"] = max(0, S["radio_restarts_needed"] - 1)
+        S["online"] = args[-1] == "true"
+        save("radio " + ("on" if S["online"] else "off"))
+    elif "org.ofono.Modem" in args:
+        v(Online=S["online"], Serial="350000000000001")
+    elif "org.ofono.SimManager" in args:
+        v(Present=True, CardIdentifier=card()) if card() else v(Present=False)
+    elif "org.ofono.NetworkRegistration" in args:
+        # What really happens: NetworkManager has its own idea of the APN, unless there is a connection for this card
+        if S["services"]["ModemManager"]:
+            S["data_apn"] = S["connections"].get(card(), "internet")
+            save()
+        v(Status="registered", Name="AT&T") if network() else v(Status="denied", Name="")
+    elif "org.ofono.IpMultimediaSystem" in args:
+        v(VoiceCapable=network() and not S["radio_restarts_needed"])
+elif name == "systemctl":
+    unit = args[-1].split(".")[0]
+    if args[0] == "is-active":
+        print("active" if S["services"].get(unit) else "inactive")
+    elif args[0] == "start" and unit == "ModemManager" and slow():
+        # What really happens: the start times out
+        S["services"][unit] = False
+        save("start ModemManager timed out")
+        sys.exit(1)
+    elif unit == "sfduo-data-up":
+        pass  # runs only after a start of the phone, so nobody has to start it again
+    elif args[0] in ("start", "restart", "stop"):
+        S["services"][unit] = args[0] != "stop"
+        if args[0] == "restart" and unit == "ofono":
+            S["crashed"] = S["asleep"] = False
+        save(f"{args[0]} {unit}")
+elif name == "nmcli" and args[0] == "connection":
+    title = args[args.index("con-name") + 1] if args[1] == "add" else args[2]
+    if args[1] == "modify" and title not in S["names"]:
+        sys.exit(10)
+    S["names"] = sorted({*S["names"], title})
+    S["connections"][args[args.index("gsm.sim-id") + 1]] = args[args.index("gsm.apn") + 1]
+    save()
+elif name == "nmcli":
+    print("wifi:connected\n" + ("gsm:connected" if card() and S["services"]["ModemManager"] else "gsm:unmanaged"))
+elif name == "ip":
+    print(f"127.0.0.1 dev {S['route']} src 10.0.0.2")

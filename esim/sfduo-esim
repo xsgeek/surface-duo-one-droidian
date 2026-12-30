@@ -1,0 +1,846 @@
+#!/usr/bin/python3
+"""sfduo-esim: use the Surface Duo's built-in eSIM on Droidian.
+
+  sfduo-esim status                what is in use now
+  sfduo-esim use esim [PLAN]       switch from the SIM card to a plan on the eSIM
+             --apn NAME            with the carrier's APN; needed once per plan, if it finds no network without
+  sfduo-esim use card              switch back to the SIM card
+  sfduo-esim add [CODE or PICTURE] add a plan; asks for the activation code if none is given
+  sfduo-esim list                  read the plans from the eSIM (interrupts mobile service)
+
+The Duo's modem uses one at a time: the SIM card or the eSIM.
+PLAN is a number from the list, a part of the name, or the last 4 digits.
+"""
+# How it works: the modem has two physical slots, the tray and the eSIM chip. qmicli moves the modem from one to the
+# other, lpac talks to the chip. ofono stays running and notices the other card by itself. Then the radio is
+# turned off and on, like airplane mode: without that the modem can take minutes to offer calls again, or never do.
+# ofono2mm (as ModemManager) crashes when a card disappears under it, so it is stopped before and started afterwards.
+# The modem registers on LTE with the APN in one of its own profiles, which ofono does not touch. Some plans are refused
+# with another carrier's APN there, so a plan can have its own (--apn), and the SIM card gets the old one back.
+# If a step fails, the modem goes back to the slot it was on.
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import argparse
+import contextlib
+import ctypes
+import ctypes.util
+import fcntl
+import getpass
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import syslog
+import threading
+import time
+import urllib.parse
+
+CACHE = os.environ.get("SFDUO_ESIM_CACHE", "/var/lib/sfduo-esim/plans.json")
+APNS = os.path.join(os.path.dirname(CACHE), "apn.json")  # {"card": APN, "last 4 digits of a plan": APN}
+LOCK = os.environ.get("SFDUO_ESIM_LOCK", "/run/sfduo-esim.lock")
+SYS = os.environ.get("SFDUO_ESIM_SYS", "/sys")
+PACE = float(os.environ.get("SFDUO_ESIM_PACE", "1"))  # the tests run faster
+WATCHDOG = "sfduo-ofono-watchdog.timer"
+DATA_UP = "sfduo-data-up"  # reconnects mobile data after the phone starts, and restarts the radio for that
+STEPS = {
+    "es9p_initiate_authentication": "Talking to the carrier's server ...",
+    "es9p_get_bound_profile_package": "Downloading the plan ...",
+    "es10b_load_bound_profile_package": "Writing it to the eSIM ...",
+}
+
+
+class Problem(Exception):
+    """Something to tell the user, without a traceback."""
+
+
+def say(text):
+    # The terminal may be gone (closed in the middle): the work has to go on
+    try:
+        print(text, flush=True)
+    except OSError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
+def log(text):
+    syslog.syslog(text)
+
+
+def pause(seconds):
+    time.sleep(seconds * PACE)
+
+
+def run(*command, timeout=30, env=None):
+    """Run a command to its end, also when the user presses Ctrl+C meanwhile."""
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
+                              start_new_session=True, env={**os.environ, "LC_ALL": "C", **(env or {})})
+    except FileNotFoundError:
+        raise Problem(f"{command[0]} is not installed. Run install-esim.sh first.") from None
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(command, 124, "", "no answer in time")
+
+
+# --- the modem's slots -----------------------------------------------------------------------------------------------
+
+def qmi(*arguments):
+    return run("qmicli", "-d", "qrtr://0", *arguments)
+
+
+def slots():
+    """{number: {present, active, esim, iccid}}"""
+    answer = qmi("--uim-get-slot-status")
+    found, now = {}, None
+    for line in answer.stdout.splitlines():
+        if match := re.match(r"\s*Physical slot (\d+):", line):
+            now = found[int(match[1])] = {"present": False, "active": False, "esim": False, "iccid": ""}
+        elif now is not None and ":" in line:
+            key, value = (part.strip() for part in line.split(":", 1))
+            if key == "Card status":
+                now["present"] = value == "present"
+            elif key == "Slot status":
+                now["active"] = value == "active"
+            elif key == "Is eUICC":
+                now["esim"] = value == "yes"
+            elif key == "ICCID":
+                now["iccid"] = digits(value)
+    if not found:
+        raise Problem("The modem did not say which SIM slots it has. Is the phone still starting?")
+    return found
+
+
+def esim_slot(found):
+    for number, slot in found.items():
+        if slot["esim"]:
+            return number
+    raise Problem("The modem shows no eSIM in this phone. Duos locked to AT&T have none, says Microsoft.")
+
+
+def card_slot(found):
+    return next(number for number in found if number != esim_slot(found))
+
+
+def active_slot(found):
+    return next((number for number, slot in found.items() if slot["active"]), None)
+
+
+def digits(iccid):
+    return re.sub(r"\D", "", iccid or "")
+
+
+def switch(number):
+    for _ in range(3):
+        if active_slot(slots()) == number:
+            return
+        qmi(f"--uim-switch-slot={number}")
+        for _ in range(8):
+            pause(1)
+            with contextlib.suppress(Problem):
+                if active_slot(slots()) == number:
+                    return
+    raise Problem(f"The modem did not switch to slot {number}.")
+
+
+def power_cycle():
+    """After a plan is turned on the modem has to read the card again. The slot in use is always logical slot 1."""
+    qmi("--uim-sim-power-off=1")
+    pause(2)
+    for _ in range(3):
+        if qmi("--uim-sim-power-on=1").returncode == 0:
+            return
+        pause(2)
+    raise Problem("The eSIM did not come back after it was switched off and on.")
+
+
+# --- the eSIM chip ---------------------------------------------------------------------------------------------------
+
+LPAC = {"LPAC_APDU": "qmi_qrtr", "LPAC_APDU_QMI_UIM_SLOT": "1", "LPAC_HTTP": "curl"}
+
+
+def answer_of(text):
+    """The last line that is an lpac result, as (ok, message, data)"""
+    for line in reversed(text.splitlines()):
+        with contextlib.suppress(ValueError, KeyError, TypeError):
+            entry = json.loads(line)
+            if entry["type"] == "lpa":
+                payload = entry["payload"]
+                return payload["code"] == 0, payload["message"], payload["data"]
+    return False, "no answer", None
+
+
+def lpac(*arguments, timeout=60):
+    return answer_of(run("lpac", *arguments, timeout=timeout, env=LPAC).stdout)
+
+
+def read_plans():
+    for _ in range(4):
+        ok, _, data = lpac("profile", "list")
+        if ok:
+            break
+        pause(3)
+    else:
+        raise Problem("The eSIM did not answer.")
+    plans = [{"iccid": digits(p["iccid"]), "on": p["profileState"] == "enabled", "test": p["profileClass"] == "test",
+              "carrier": p.get("serviceProviderName") or "", "name": p.get("profileNickname") or p.get("profileName") or ""}
+             for p in data or []]
+    remember(plans)
+    return plans
+
+
+def store(path, content):
+    with contextlib.suppress(OSError):
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        with open(os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+            json.dump(content, file)
+        os.replace(path + ".new", path)
+
+
+def remember(plans):
+    """So that status can show them without interrupting anything. Only the last digits are kept."""
+    store(CACHE, [{**plan, "iccid": plan["iccid"][-4:]} for plan in plans])
+
+
+def title(plan):
+    names = [plan["carrier"], plan["name"]]
+    if names[0] and names[0].casefold() in names[1].casefold():
+        names = names[1:]
+    return f"{' - '.join(filter(None, names)) or 'Plan without a name'} (...{plan['iccid'][-4:]})"
+
+
+def show(plans, tests=False):
+    shown = [plan for plan in plans if tests or not plan["test"]]
+    for number, plan in enumerate(shown, 1):
+        say(f"  {number}. {title(plan)}{', turned on' if plan['on'] else ''}")
+    if not shown:
+        say("  no plans yet")
+
+
+def choose(plans, wanted, tests=False):
+    plans = [plan for plan in plans if tests or not plan["test"]]
+    if not plans:
+        raise Problem("There is no plan on the eSIM yet. Add one with: sudo sfduo-esim add")
+    if wanted is None:
+        fitting = [plan for plan in plans if plan["on"]] or plans
+    elif wanted.isdigit() and 1 <= int(wanted) <= len(plans):
+        fitting = [plans[int(wanted) - 1]]
+    elif re.fullmatch(r"\d{4}", wanted):
+        fitting = [plan for plan in plans if plan["iccid"].endswith(wanted)]
+    else:
+        fitting = [plan for plan in plans if wanted.casefold() in title(plan).casefold()]
+    if len(fitting) != 1:
+        show(plans, tests)
+        raise Problem("No plan fits that." if not fitting else "Say which plan, for example: sudo sfduo-esim use esim 1")
+    return fitting[0]
+
+
+def turn_on(plan):
+    if not plan["on"]:
+        ok, message, _ = lpac("profile", "enable", plan["iccid"])
+        if not ok:
+            raise Problem(f"The eSIM did not turn the plan on ({message}).")
+    power_cycle()
+
+
+def tell_carrier():
+    """The eSIM keeps a note for the carrier about every change (added, on, off). They are sent over Wi-Fi."""
+    ok, _, notes = lpac("notification", "list")
+    if ok and notes:
+        ok, _, _ = lpac("notification", "process", "-a", "-r", timeout=90)
+        if not ok:
+            say("Note: the carrier could not be told about the change yet. That is tried again the next time.")
+
+
+# --- the carrier's APN ------------------------------------------------------------------------------------------------
+
+def apns():
+    try:
+        with open(APNS, encoding="utf-8") as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return {}
+
+
+def attach_profiles():
+    """{number: APN} of the modem's profiles for registering on LTE: its default one, and the one it uses now, which can
+    be another that ofono wrote"""
+    numbers = {match[1] for match in (
+        re.search(r"Default profile number: '(\d+)'", qmi("--wds-get-default-profile-number=3gpp").stdout),
+        re.search(r"Current list: '(\d+)", qmi("--wds-get-lte-attach-pdn-list").stdout)) if match}
+    parts = re.split(r"^\s*\[(\d+)\] 3gpp", qmi("--wds-get-profile-list=3gpp").stdout, flags=re.MULTILINE)
+    return {number: apn[1] for number, text in zip(parts[1::2], parts[2::2])
+            if number in numbers and (apn := re.search(r"\bAPN: '([^']*)'", text))}
+
+
+def note_card_apn():
+    """Before the SIM card is left: what it registers with"""
+    known = apns()
+    others = [value.casefold() for who, value in known.items() if who != "card"]
+    for _, apn in sorted(attach_profiles().items()):
+        if apn and apn.casefold() not in others:
+            store(APNS, {**known, "card": apn})
+            return
+
+
+def set_attach_apn(apn):
+    for number, now in attach_profiles().items():
+        if now.casefold() != apn.casefold():
+            qmi(f"--wds-modify-profile=3gpp,{number},apn={apn}")
+
+
+def set_data_apn(apn):
+    """The same in ofono, which also hands it to the modem for registering. True if something had to be changed."""
+    for path, context in ofono("ConnectionManager", "GetContexts") or []:
+        if context["Type"]["data"] == "internet":
+            if context["AccessPointName"]["data"] == apn:
+                return False
+            ofono("ConnectionContext", "SetProperty", "sv", "Active", "b", "false", path=path)
+            ofono("ConnectionContext", "SetProperty", "sv", "AccessPointName", "s", apn, path=path)
+            return True
+    return False
+
+
+def data_connection(plan, apn):
+    """And in NetworkManager, which else asks for the APN it knows for the network and overwrites the one in ofono.
+    The connection belongs to this plan only; the SIM card keeps its own."""
+    name = f"eSIM {plan['iccid'][-4:]}"
+    settings = ("gsm.apn", apn, "gsm.sim-id", plan["iccid"], "connection.autoconnect-priority", "10")
+    if run("nmcli", "connection", "modify", name, *settings).returncode != 0:
+        if run("nmcli", "connection", "add", "type", "gsm", "con-name", name, "ifname", "*", *settings).returncode != 0:
+            say("Note: the mobile data setting for this plan could not be made.")
+
+
+# --- the services that follow the modem ------------------------------------------------------------------------------
+
+def ofono(interface, method, *arguments, path="/ril_0"):
+    answer = run("busctl", "--system", "--timeout=10", "--json=short", "call", "org.ofono", path,
+                 f"org.ofono.{interface}", method, *arguments, timeout=15)
+    if answer.returncode != 0:
+        return None
+    if not answer.stdout.strip():
+        return {}
+    try:
+        data = json.loads(answer.stdout)["data"][0]
+    except (ValueError, LookupError, TypeError):
+        return {}
+    if isinstance(data, dict):
+        return {key: value.get("data") if isinstance(value, dict) else value for key, value in data.items()}
+    return data
+
+
+def refuse_during_call():
+    calls = ofono("VoiceCallManager", "GetCalls")
+    if calls:
+        raise Problem("There is a call right now. Try again when it has ended.")
+
+
+def normal_speed():
+    """With the screen off, Droidian's power saver makes a part of the kernel (RCU) take seconds instead of milliseconds.
+    ModemManager's stand-in then does not start within its 30 seconds, over and over. See shutdown/README.md.
+    The power saver sets its values again the next time the screen goes off."""
+    for name, value in (("module/rcutree/parameters/jiffies_till_first_fqs", 2),
+                        ("module/rcutree/parameters/jiffies_till_next_fqs", 2), ("kernel/rcu_normal", 0)):
+        with contextlib.suppress(OSError, ValueError):
+            with open(f"{SYS}/{name}", "r+", encoding="ascii") as file:
+                if int(file.read()) > value:
+                    file.seek(0)
+                    file.write(str(value))
+
+
+def helper_runs():
+    return run("systemctl", "is-active", "ModemManager").stdout.strip() == "active"
+
+
+def start_helper():
+    for _ in range(3):
+        normal_speed()
+        run("systemctl", "reset-failed", "ModemManager")
+        run("systemctl", "start", "ModemManager", timeout=60)
+        if helper_runs():
+            return True
+    return False
+
+
+def services_down():
+    normal_speed()
+    run("systemctl", "stop", WATCHDOG)
+    run("systemctl", "stop", DATA_UP)
+    run("systemctl", "stop", "ModemManager", timeout=60)
+    # Radio off first, so that the line can sign off from the network's calling service. services_up turns it on again.
+    ofono("Modem", "SetProperty", "sv", "Online", "b", "false")
+    pause(5)
+
+
+def sees_card():
+    """ofono has read the card, or the plan, that is in use now"""
+    with contextlib.suppress(Problem):
+        found = slots()
+        card = found[active_slot(found)]["iccid"] if active_slot(found) else ""
+        return bool(card) and digits((ofono("SimManager", "GetProperties") or {}).get("CardIdentifier")) == card
+    return False
+
+
+def restart_radio(apn=None, data_apn=None):
+    ofono("Modem", "SetProperty", "sv", "Online", "b", "false")
+    pause(6)
+    if data_apn:
+        set_data_apn(data_apn)
+    if apn:
+        set_attach_apn(apn)
+    for _ in range(3):
+        ofono("Modem", "SetProperty", "sv", "Online", "b", "true")
+        pause(2)
+        if (ofono("Modem", "GetProperties") or {}).get("Online"):
+            return
+
+
+def services_up(apn=None, data_apn=None):
+    normal_speed()
+    run("systemctl", "start", "ofono", timeout=60)
+    for _ in range(10):
+        if sees_card():
+            break
+        pause(3)
+    else:
+        # It missed the change
+        run("systemctl", "restart", "ofono", timeout=60)
+        for _ in range(20):
+            if (ofono("Modem", "GetProperties") or {}).get("Online") is not None:
+                break
+            pause(1)
+    restart_radio(apn, data_apn)
+    if data_apn:
+        # With the radio off ofono may not have shown the setting yet
+        for _ in range(5):
+            if ofono("ConnectionManager", "GetContexts"):
+                break
+            pause(1)
+        if set_data_apn(data_apn):
+            restart_radio(apn, data_apn)
+    run("systemctl", "restart", "sfduo-modem", timeout=180)
+    start_helper()
+    run("systemctl", "start", WATCHDOG)
+
+
+def healthy(iccid):
+    """The services run, and ofono sees the card that is in the slot"""
+    seen = digits((ofono("SimManager", "GetProperties") or {}).get("CardIdentifier"))
+    return bool(seen) and seen == iccid and helper_runs()
+
+
+def wait_for_service(seconds=200, apn=None):
+    """Tell how far the phone gets: card read, network found, calls ready. True if the card was read."""
+    sim = network = again = False
+    status = None
+    if not helper_runs() and not start_helper():
+        say("Mobile data and the signal bars do not work: ModemManager does not start. A restart of the phone should help.")
+    end = time.monotonic() + seconds * PACE
+    while time.monotonic() < end:
+        if not sim and sees_card():
+            sim = True
+            say("The phone can read it. Looking for the network ...")
+        if sim and not network:
+            state = ofono("NetworkRegistration", "GetProperties") or {}
+            status = state.get("Status")
+            if status in ("registered", "roaming"):
+                network = time.monotonic()
+                say(f"Connected to {state.get('Name') or 'a network'}. Getting calls ready ...")
+        if network and (ofono("IpMultimediaSystem", "GetProperties") or {}).get("VoiceCapable"):
+            say("Ready for calls and texts.")
+            return True
+        if network and not again and time.monotonic() > network + 90 * PACE:
+            again = True
+            restart_radio(apn, apn)
+        if not sim and time.monotonic() > end - (seconds - 60) * PACE:
+            return False
+        pause(3)
+    if not network:
+        say(f"No network yet (the modem says: {status or 'nothing'}). A weak signal can be the reason, or the carrier.")
+    elif sim:
+        say("Connected, but calls are not ready yet. Look again in a few minutes with: sudo sfduo-esim status")
+    return sim
+
+
+@contextlib.contextmanager
+def one_at_a_time():
+    with open(LOCK, "w", encoding="utf-8") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Problem("sfduo-esim is already busy.") from None
+        yield
+
+
+@contextlib.contextmanager
+def not_interrupted():
+    """Ctrl+C, a closed terminal or a kill must not leave the phone between two slots"""
+    before = {number: signal.signal(number, signal.SIG_IGN) for number in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+
+
+def settle(slot, apn=None, data_apn=None):
+    """Put the modem on this slot and bring the services back, whatever happened before"""
+    with not_interrupted():
+        try:
+            switch(slot)
+        finally:
+            services_up(apn, data_apn)
+        log(f"slot {slot} in use")
+
+
+def at_the_esim(work, stay, apn_for=None):
+    """Move to the eSIM and do the work there. Then stay (if asked, and if nothing failed), or go back.
+    apn_for tells the APNs, for registering and for data, from the result of the work."""
+    found = slots()
+    esim, before = esim_slot(found), active_slot(found) or card_slot(found)
+    refuse_during_call()
+    after, names = before, (None, None)
+    if before != esim:
+        note_card_apn()
+    try:
+        services_down()
+        switch(esim)
+        result = work()
+        if stay:
+            after, names = esim, apn_for(result) if apn_for else names
+    finally:
+        settle(after, *names)
+    return result
+
+
+# --- the commands ----------------------------------------------------------------------------------------------------
+
+def agreed(question, options):
+    if options.yes:
+        return True
+    try:
+        return input(f"{question} [y/N] ").strip().casefold() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def status(options):
+    found = slots()
+    esim = esim_slot(found)
+    on_esim = active_slot(found) == esim
+    say(f"In use: {'the eSIM' if on_esim else 'the SIM card'}")
+    if not found[card_slot(found)]["present"]:
+        say("There is no SIM card in the tray.")
+    if not (ofono("SimManager", "GetProperties") or {}).get("Present"):
+        say("The phone cannot read it at the moment." + (" No plan is turned on, or it is still starting." if on_esim else ""))
+    else:
+        network = ofono("NetworkRegistration", "GetProperties") or {}
+        joined = network.get("Status") in ("registered", "roaming")
+        say(f"Network: {network.get('Name') or 'connected'}" if joined else f"Network: none ({network.get('Status')})")
+        ready = (ofono("IpMultimediaSystem", "GetProperties") or {}).get("VoiceCapable")
+        say(f"Calls and texts: {'ready' if ready else 'not ready'}")
+        data = "gsm:connected" in run("nmcli", "-t", "-f", "TYPE,STATE", "device").stdout.splitlines()
+        say(f"Mobile data: {'connected' if data else 'not connected'}" + ("" if helper_runs() else " (ModemManager does not run)"))
+    say("Plans on the eSIM, when they were last read:")
+    try:
+        with open(CACHE, encoding="utf-8") as file:
+            show(json.load(file), options.test)
+    except (OSError, ValueError):
+        say("  not read yet: sudo sfduo-esim list")
+
+
+def list_plans(options):
+    if active_slot(slots()) != esim_slot(slots()):
+        if not agreed("Reading the eSIM interrupts calls and mobile data for a few minutes. Go on?", options):
+            raise Problem("Nothing was changed.")
+        plans = at_the_esim(read_plans, stay=False)
+        say("Plans on the eSIM:")
+        show(plans, options.test)
+        wait_for_service()
+    else:
+        say("Plans on the eSIM:")
+        show(read_plans(), options.test)
+
+
+def use_card(options):
+    found = slots()
+    card = card_slot(found)
+    if not found[card]["present"]:
+        raise Problem("There is no SIM card in the tray.")
+    if found[card]["active"] and healthy(found[card]["iccid"]):
+        say("The SIM card is in use already.")
+        return
+    refuse_during_call()
+    say("Switching to the SIM card ...")
+    try:
+        services_down()
+    finally:
+        settle(card, apns().get("card"))
+    wait_for_service()
+
+
+def use_esim(options):
+    if options.apn and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,99}", options.apn):
+        raise Problem("That is not an APN. It is a short name from the carrier, like internet or fast.example.com.")
+    if not agreed("Switching to the eSIM turns the SIM card off until you switch back. Go on?", options):
+        raise Problem("Nothing was changed.")
+
+    def work():
+        plan = choose(read_plans(), options.plan, options.test)
+        if options.apn:
+            store(APNS, {**apns(), plan["iccid"][-4:]: options.apn})
+        if own := apns().get(plan["iccid"][-4:]):
+            data_connection(plan, own)
+        say(f"Turning on {title(plan)} ...")
+        turn_on(plan)
+        with contextlib.suppress(Problem):
+            remember([{**other, "on": other["iccid"] == plan["iccid"]} for other in read_plans()])
+        if not plan["test"]:
+            tell_carrier()
+        return plan
+
+    say("Switching to the eSIM ...")
+    def names(plan):
+        own = apns().get(plan["iccid"][-4:])
+        return own or apns().get("card"), own
+
+    plan = at_the_esim(work, stay=True, apn_for=names)
+    apn = apns().get(plan["iccid"][-4:])
+    if wait_for_service(apn=apn):
+        if not apn and (ofono("NetworkRegistration", "GetProperties") or {}).get("Status") not in ("registered", "roaming"):
+            say("If the carrier lists an APN, try it: sudo sfduo-esim use esim "
+                f"{plan['iccid'][-4:]} --apn NAME")
+        say("Back to the SIM card: sudo sfduo-esim use card")
+        return
+    say("The phone cannot read this plan. Going back to the SIM card.")
+    options.plan = None
+    use_card(options)
+    raise Problem("The plan could not be used.")
+
+
+def code_from_picture(path):
+    """Read the QR code in a picture or a screenshot"""
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf, GLib
+    library = ctypes.util.find_library("zbar")
+    if not library:
+        raise Problem("libzbar is missing, so pictures cannot be read. Type the code instead.")
+    try:
+        picture = GdkPixbuf.Pixbuf.new_from_file(path)
+    except GLib.Error as error:
+        raise Problem(f"That picture cannot be opened: {error.message}") from None
+    if picture.get_has_alpha():
+        picture = picture.composite_color_simple(picture.get_width(), picture.get_height(), GdkPixbuf.InterpType.NEAREST,
+                                                 255, 16, 0xFFFFFF, 0xFFFFFF)
+    if max(picture.get_width(), picture.get_height()) > 1600:
+        scale = 1600 / max(picture.get_width(), picture.get_height())
+        picture = picture.scale_simple(int(picture.get_width() * scale), int(picture.get_height() * scale),
+                                       GdkPixbuf.InterpType.BILINEAR)
+    width, height, step, channels = (picture.get_width(), picture.get_height(), picture.get_rowstride(),
+                                     picture.get_n_channels())
+    pixels, grey = picture.get_pixels(), bytearray()
+    for row in range(height):
+        line = pixels[row * step:row * step + width * channels]
+        grey += bytes((r * 3 + g * 6 + b) // 10 for r, g, b in zip(line[::channels], line[1::channels], line[2::channels]))
+    zbar = ctypes.CDLL(library)
+    pointer, number = ctypes.c_void_p, ctypes.c_uint
+    for name, result, arguments in (
+            ("zbar_image_scanner_create", pointer, []), ("zbar_image_create", pointer, []),
+            ("zbar_image_scanner_set_config", ctypes.c_int, [pointer, ctypes.c_int, ctypes.c_int, ctypes.c_int]),
+            ("zbar_image_set_format", None, [pointer, ctypes.c_ulong]),
+            ("zbar_image_set_size", None, [pointer, number, number]),
+            ("zbar_image_set_data", None, [pointer, ctypes.c_char_p, ctypes.c_ulong, pointer]),
+            ("zbar_scan_image", ctypes.c_int, [pointer, pointer]),
+            ("zbar_image_first_symbol", pointer, [pointer]), ("zbar_symbol_next", pointer, [pointer]),
+            ("zbar_symbol_get_data", ctypes.c_char_p, [pointer])):
+        getattr(zbar, name).restype, getattr(zbar, name).argtypes = result, arguments
+    scanner, image, data = zbar.zbar_image_scanner_create(), zbar.zbar_image_create(), bytes(grey)
+    zbar.zbar_image_scanner_set_config(scanner, 0, 0, 1)
+    zbar.zbar_image_set_format(image, int.from_bytes(b"Y800", "little"))
+    zbar.zbar_image_set_size(image, width, height)
+    zbar.zbar_image_set_data(image, data, len(data), None)
+    zbar.zbar_scan_image(scanner, image)
+    symbol = zbar.zbar_image_first_symbol(image)
+    texts = []
+    while symbol:
+        texts.append(zbar.zbar_symbol_get_data(symbol).decode("utf-8", "replace"))
+        symbol = zbar.zbar_symbol_next(symbol)
+    for text in texts:
+        if "$" in urllib.parse.unquote(text):
+            return text
+    raise Problem("There is no eSIM code in that picture." if texts else "No QR code was found in that picture.")
+
+
+def parse_code(text):
+    """LPA:1$server$matching-id[$oid[$1]] as (server, matching id, needs a confirmation code)"""
+    # Some carriers wrap it in a link: https://...?carddata=LPA:1$...
+    text = urllib.parse.unquote(text.strip().strip("'\""))
+    match = re.search(r"(?:LPA:)?(1\$[^\s&]+)$", text, re.IGNORECASE)
+    parts = match[1].split("$") if match else []
+    host = r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d+)?"
+    if len(parts) < 2 or not re.fullmatch(host, parts[1]) or not re.fullmatch(r"[A-Za-z0-9-]*", "".join(parts[2:3])):
+        raise Problem("That is not an eSIM activation code. It looks like LPA:1$server.example$ABC-123.\n"
+                      "Start 'sudo sfduo-esim add' without the code and paste it when asked: "
+                      "on the command line the $ signs get lost.")
+    return parts[1], "".join(parts[2:3]), parts[4:5] == ["1"]
+
+
+def need_wifi(server):
+    """While the eSIM is in use without a plan there is no mobile data, so the download needs another way"""
+    host, _, port = server.partition(":")
+    try:
+        with socket.create_connection((host, int(port or 443)), timeout=10) as connection:
+            address = connection.getpeername()[0]
+    except OSError:
+        raise Problem(f"The carrier's server ({host}) cannot be reached. Is Wi-Fi on, and the code right?") from None
+    route = run("ip", "-o", "route", "get", address).stdout
+    if re.search(r"\bdev rmnet", route):
+        raise Problem("Join a Wi-Fi network first: mobile data stops while a plan is added.")
+
+
+def download(server, matching, confirmation, imei, options):
+    """Run lpac and answer its question about the plan it found. Returns the new plan's full number."""
+    command = ["lpac", "profile", "download", "-p", "-s", server]
+    for flag, value in (("-m", matching), ("-c", confirmation), ("-i", imei)):
+        if value:
+            command += [flag, value]
+    child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                             start_new_session=True, env={**os.environ, "LC_ALL": "C", **LPAC})
+    found, result, declined, writing = {}, (False, "no answer", None), False, False
+    timer = threading.Timer(300, child.kill)
+    timer.start()
+    try:
+        for line in child.stdout:
+            with contextlib.suppress(ValueError, KeyError, TypeError):
+                entry = json.loads(line)
+                step, data = entry["payload"]["message"], entry["payload"]["data"]
+                if entry["type"] == "lpa":
+                    result = answer_of(line)
+                elif isinstance(data, dict) and "iccid" in data:
+                    found = {"iccid": digits(data["iccid"]), "carrier": data.get("serviceProviderName") or "",
+                             "name": data.get("profileName") or ""}
+                elif step == "preview":
+                    timer.cancel()
+                    say(f"Found: {title(found)}")
+                    declined = not agreed("Add this plan?", options)
+                    timer = threading.Timer(300, child.kill)
+                    timer.start()
+                    child.stdin.write("n\n" if declined else "y\n")
+                    child.stdin.flush()
+                elif not declined:
+                    if step == "es9p_get_bound_profile_package":
+                        # The code is used up from here on, so Ctrl+C may not cut it off any more
+                        writing = True
+                        signal.signal(signal.SIGINT, signal.SIG_IGN)
+                    if step in STEPS:
+                        say(STEPS[step])
+        child.wait()
+    except BaseException:
+        child.kill()
+        child.wait()
+        raise
+    finally:
+        timer.cancel()
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+    if declined:
+        raise Problem("The plan was not added. The code can still be used.")
+    ok, message, data = result
+    if not ok:
+        reason = data if isinstance(data, str) and data else message
+        raise Problem(f"The plan was not added: {reason}." +
+                      (" The code may be used up now: ask the carrier before you try again." if writing else ""))
+    return found["iccid"]
+
+
+def add(options):
+    text = options.code
+    if text and os.path.isfile(text):
+        text = code_from_picture(text)
+    elif text is None:
+        try:
+            text = input("Activation code (LPA:1$...), or the path of a picture with the QR code: ").strip()
+        except EOFError:
+            text = ""
+        if os.path.isfile(os.path.expanduser(text)):
+            text = code_from_picture(os.path.expanduser(text))
+    server, matching, confirm = parse_code(text)
+    confirmation = None
+    if confirm or options.confirm:
+        confirmation = getpass.getpass("Confirmation code from the carrier: ").strip()
+    imei = None
+    if options.imei:
+        imei = digits((ofono("Modem", "GetProperties") or {}).get("Serial"))
+        if len(imei) < 14:
+            raise Problem("The modem did not tell its IMEI.")
+    need_wifi(server)
+    on_esim = active_slot(slots()) == esim_slot(slots())
+    if not agreed("Adding a plan interrupts calls and mobile data for a few minutes. Go on?", options):
+        raise Problem("Nothing was changed.")
+
+    def work():
+        read_plans()
+        iccid = download(server, matching, confirmation, imei, options)
+        log("a plan was added")
+        # The plan is on the chip now: nothing after this may make it look as if it were not
+        with contextlib.suppress(Problem):
+            tell_carrier()
+            return next(plan for plan in read_plans() if plan["iccid"] == iccid)
+        return None
+
+    say("Opening the eSIM ...")
+    plan = at_the_esim(work, stay=on_esim)
+    say(f"Added{': ' + title(plan) if plan else ''}. It is not in use yet.")
+    say(f"To use it: sudo sfduo-esim use esim{' ' + plan['iccid'][-4:] if plan else ''}")
+    say("Reconnecting ...")
+    wait_for_service()
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="sfduo-esim", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                     usage="sfduo-esim status | use esim [PLAN] | use card | add [CODE] | list")
+    parser.add_argument("-y", "--yes", action="store_true", help="do not ask")
+    parser.add_argument("--test", action="store_true", help="also show and use the chip's test plans, which have no network")
+    commands = parser.add_subparsers(dest="command", metavar="")
+    commands.add_parser("status").set_defaults(work=status)
+    commands.add_parser("list").set_defaults(work=list_plans)
+    use = commands.add_parser("use")
+    use.add_argument("what", choices=("esim", "card"))
+    use.add_argument("plan", nargs="?")
+    use.add_argument("--apn", help="the carrier's APN for this plan; it is remembered")
+    adding = commands.add_parser("add")
+    adding.add_argument("code", nargs="?")
+    adding.add_argument("--confirm", action="store_true", help="the carrier gave a confirmation code as well")
+    adding.add_argument("--imei", action="store_true", help="tell the carrier this phone's IMEI, if they ask for it")
+    adding.set_defaults(work=add)
+    options = parser.parse_args()
+    if options.command is None:
+        parser.print_help()
+        return 1
+    if options.command == "use":
+        options.work = use_card if options.what == "card" else use_esim
+    if os.geteuid() != 0:
+        say("Run it with sudo.")
+        return 1
+    syslog.openlog("sfduo-esim")
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    try:
+        if options.command == "status":
+            status(options)
+        else:
+            with one_at_a_time():
+                options.work(options)
+    except Problem as problem:
+        say(str(problem))
+        log(f"{options.command}: did not finish")
+        return 1
+    except KeyboardInterrupt:
+        say("\nStopped.")
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

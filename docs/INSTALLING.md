@@ -51,6 +51,11 @@ untested: [`../calling/README.md`](../calling/README.md).
 Nothing to build. Copy the folder `shutdown/` of this repository, then `sudo bash shutdown/install-shutdown.sh`. Why, and what is
 tested: [`../shutdown/README.md`](../shutdown/README.md).
 
+## The built-in eSIM
+
+Nothing to build. Copy the folder `esim/` of this repository, then `sudo bash esim/install-esim.sh`. How to use it, and what is
+tested: [`../esim/README.md`](../esim/README.md).
+
 ## A finger for prompts and sudo
 
 Read [`../fingerprint/README.md`](../fingerprint/README.md) first. Copy `out/fingerprint`, **keep a root SSH session open**, and:
