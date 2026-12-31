@@ -1,0 +1,3 @@
+# Scroll bars that stay visible: one that hides itself is hard to catch with a thumb
+[org.gnome.desktop.interface]
+overlay-scrolling=false

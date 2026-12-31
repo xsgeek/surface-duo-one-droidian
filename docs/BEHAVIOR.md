@@ -57,6 +57,13 @@ Open the phone all the way around until the screens are back to back.
   the phone and the long press work as always.
 - If the helper or the hinge service stops, both screens come back.
 
+## Touch sizes
+
+In GTK 4 apps the scroll bar is always visible and 16 units thick (it was 3, and hid itself), and the X on a tab in GNOME's
+standard tab bar is 40 units wide and high (it was 24). GTK 3 apps show the scroll bar at most, at its usual size. Firefox and
+other apps that draw their own controls are not changed. For your own sizes, replace the link `~/.config/gtk-4.0/gtk.css` with a
+file; [`../shell/gtk4.css`](../shell/gtk4.css) is a start. Apps read it when they start.
+
 ## Finger and password
 
 The lock screen takes a finger through the port. In addition, a finger answers on-screen password prompts and, if you turn

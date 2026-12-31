@@ -1,0 +1,17 @@
+/* Larger touch targets for GTK 4 apps. Installed as /usr/share/sfduo/gtk4.css, with a link to it from
+ * ~/.config/gtk-4.0/gtk.css. For your own sizes, put a file of your own in place of the link.
+ * Apps read it when they start. */
+
+/* Scroll bars: thicker, and easier to see */
+scrollbar.vertical > range > trough > slider { min-width: 16px; min-height: 64px; }
+scrollbar.horizontal > range > trough > slider { min-height: 16px; min-width: 64px; }
+scrollbar > range > trough > slider { background-color: color-mix(in srgb, currentColor 45%, transparent); }
+
+/* The X on tabs, in the tab bar and in the tab overview */
+tabbar tab button.tab-close-button,
+tabthumbnail button.tab-close-button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  -gtk-icon-size: 24px;
+}

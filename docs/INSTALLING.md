@@ -26,6 +26,9 @@ Everything back to how it was:
 sudo bash shell/install-shell.sh --restore
 ```
 
+It also sets larger touch sizes for GTK 4 apps ([BEHAVIOR.md](BEHAVIOR.md)). A `~/.config/gtk-4.0/gtk.css` of your own is left as it
+is, and then the sizes in it count.
+
 The copies of Droidian's programs that the port's scripts make (`*.stock`) stay. Undo the fingerprint part first if you installed it: both replace `sfduo-fingerprint`.
 
 After installing, with the phone open flat, awake and unlocked, run as root:

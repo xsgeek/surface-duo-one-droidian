@@ -62,6 +62,7 @@ And also:
 
 - **A home bar that is always there:** Back, Home, move this app to the other screen, keyboard.
 - **Dictation without the cloud.** Speech is turned into text on the phone. Nothing you say leaves it.
+- **Made for thumbs:** scroll bars that stay visible and are thick enough to catch, and a larger X on tabs.
 - **Your finger** unlocks the phone, answers password prompts and works for `sudo`.
 - **It is really Linux:** a terminal, `apt`, SSH, Firefox, and the same programs as on a Debian computer.
 
