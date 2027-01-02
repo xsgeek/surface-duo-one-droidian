@@ -15,7 +15,7 @@ carry details of our own phone.
 | Path | State | Where it ended |
 |---|---|---|
 | 1. Android's own tunnel, on a newer Android system | Closed | The tunnel came up, but the only program that can make calls sits in the modem and cannot use a tunnel built by Android |
-| 2. Through the modem, on Droidian (the way stock does it) | Open, stuck | The modem builds a working tunnel over Wi-Fi, but puts mobile data on it. It never moves calls to it |
+| 2. Through the modem, on Droidian (the way stock does it) | Open, closest so far | Told with an override message, the modem hands calls over to Wi-Fi and the carrier's gateway accepts the tunnel. It sends no call traffic through it yet, so voice has no service there |
 | 3. Tunnel from Linux, around the modem | Open, stuck | The carrier's gateway answers us and asks the SIM its question. ofono cannot get the SIM's answer on this phone |
 | Not tried | | Calling software on the Linux side, a small home cell, a signal booster |
 
@@ -56,7 +56,8 @@ Before Droidian. Closed.
 
 ## Path 2: Through the modem, on Droidian
 
-The way stock does it: hand the modem what Android handed it, and let it do the rest. Open, but stuck.
+The way stock does it: hand the modem what Android handed it, and let it do the rest. Open. The handover to Wi-Fi works, calls
+over it do not yet.
 
 **What was tried, in order**
 
@@ -69,31 +70,43 @@ The way stock does it: hand the modem what Android handed it, and let it do the 
 | 5 | Set the preference to "Wi-Fi only", with weak LTE | The setting reads back as taken. Still LTE |
 | 6 | Mobile radio off, Wi-Fi on (airplane mode with Wi-Fi) | Nothing. The radio software switches registration for calls off together with the radio |
 | 7 | Radio back on while Wi-Fi is announced | Before it finds LTE, the modem starts the key exchange with the gateway |
-| 8 | The same, watching every packet of the key exchange | The gateway accepts the SIM, the kernel gets the keys, and packets flow both ways through the tunnel |
+| 8 | The same, watching every packet of the key exchange | The gateway accepts the SIM, the kernel gets the keys, and packets flow both ways through the tunnel. It carries mobile data |
 | 9 | Opened ofono's data connection for calls (type `ims`), which stock always held, and answered `cnd`'s request for it as CneApp did | It opens over LTE, with the carrier's call servers. `cnd` takes our answer |
-| 10 | Tried to keep LTE away for longer with a "3G only" setting | LTE was back in seconds. The setting does not do that here |
+| 10 | Tried to keep LTE away for longer with a "3G only" setting in ofono | LTE was back in seconds. The setting does not do that here |
+| 11 | Asked the carrier, and read the modem's calling switches by name | The line is set up for Wi-Fi calling. In the modem, voice over LTE, voice over Wi-Fi, registration and texts are all switched on |
+| 12 | Took LTE out of the modem's allowed network modes for a few minutes (`qmicli`), and put it back | That keeps LTE away for as long as we want. The tunnel for mobile data comes up on the first try |
+| 13 | In that state, asked for the calls connection ourselves | Refused at once as "call throttled", for IPv4 and for IPv6, without a word to the gateway. The modem's own throttle list is empty |
+| 14 | Found the override: a message to the modem's data service that sets the preferred system for one connection (QMI data system service, message `0x0029`: cellular, Wi-Fi, or Wi-Fi tunnel) | The modem takes it, and its status for the calls connection changes at once |
+| 15 | With LTE on, Wi-Fi announced and the calls connection open: override set to "Wi-Fi tunnel" for the calls connection | **Within a second the modem does a key exchange for the calls connection and the gateway accepts it. ofono's plugin logs "IMS registered over wlan" and a finished handover from LTE to Wi-Fi.** Override taken away: handed back to LTE |
+| 16 | Answered the modem's question about Wi-Fi quality, which it now asks | Accepted. No change |
 
 **What worked**
 - Everything on our side of the tunnel: the lookup, the key exchange, the SIM check, the keys in the kernel, and traffic in
-  both directions.
-- We know what makes the modem try Wi-Fi at all: the radio is on and there is no LTE. The preference does not do it, and
-  neither does a weak signal.
+  both directions (seen with mobile data).
+- **The handover itself.** With the override the modem moves the calls connection to Wi-Fi while LTE stays on, and moves it
+  back when the override is taken away. Held for three and a half minutes in one run.
+- A dependable way to keep LTE away for a test, and a way to read the modem's throttle list.
 
 **What didn't**
-- **The tunnel carried mobile data, not calls.** With LTE gone, ofono opened its internet connection as usual and the modem
-  put that one through the gateway. The modem's own status shows the connection for calls staying where it was, in every run.
-- The modem never asked how good the Wi-Fi is. On a phone where this works, that question comes before calls move.
+- **No call traffic goes through the tunnel.** After the handover the modem's calling software sent nothing into it. The
+  modem reports Wi-Fi as the carrier for texts, voice and video, with texts at "full service" and **voice at "no service"**.
+- Without the override nothing moves calls: not the preference, not a weak signal, not even LTE being gone. Mobile data then
+  goes through the gateway instead, which looks like success and is not.
+- After an override run, closing the calls connection took calls over LTE down with it. They came back only after a restart
+  of the phone.
 - After a run with the radio switched off and on, calls sometimes stayed unregistered until the radio was switched off and
   on once more.
 
 **Where it stands**
-- Stuck at one point: nothing we send makes the modem move calls to Wi-Fi.
-- Best guess, not proven: calls move only when three things are true at once. There is no LTE for a while, the data
-  connection for calls is asked for during that time, and `cnd`'s request is answered. We had the last two only once, and
-  LTE came back too fast that time.
-- The carrier's settings inside the modem say cellular first and Wi-Fi second for calls, with an override that something
-  else has to set. We have not found what set it on stock.
-- Ways on from here: a way to keep LTE away for minutes, or the log of Qualcomm's calling helpers, which is switched off.
+- One step from a call, and we do not know yet which step. The tunnel for calls is up and accepted, and nothing is sent.
+- First thing to check, a guess: our netd stand-in was only ever proven with IPv4 (mobile data). The calls connection is
+  IPv6.
+- Second: the Wi-Fi quality question. The modem asks it only after the override, `cnd` does not pass it on to us, and we do
+  not know that our direct answer used the right profile numbers.
+- Also open: what sent the override on stock. We send it by hand. For daily use a service would have to send it when Wi-Fi
+  comes and goes.
+- The carrier's settings inside the modem explain the override: cellular first and Wi-Fi second for calls, unless "the API"
+  says otherwise. Message `0x0029` is that API, as far as we can tell.
 
 ## Path 3: Tunnel from Linux, around the modem
 
@@ -133,9 +146,13 @@ calling software on the Linux side too, which we have not started. Open, but stu
 ## Traps, for whoever goes on
 
 - **Do not send the modem requests nobody has sent it before without a plan for a hard restart.** One read-only watcher of
-  ours froze the whole phone. We never found out which request did it.
+  ours froze the whole phone. We never found out which request did it. Since then we check a message's layout in the
+  phone's own Qualcomm library before sending it.
 - **Start the netd stand-in before `netmgrd`.** The other way around, `netmgrd` crashes and mobile data is gone for minutes.
 - **With LTE gone and Wi-Fi announced, "mobile data" runs through the carrier's gateway.** It looks like success. It is not
   calls.
-- **Calls not coming back after a test?** Radio off, wait ten seconds, radio on, with nothing of ours running.
+- **Calls not coming back after a test?** Radio off, wait ten seconds, radio on, with nothing of ours running. If that does
+  not help, restart the phone.
+- **After an override run, leave the calls connection open.** Closing it took calls over LTE down until a restart.
+- **Put LTE back in the allowed modes with LTE named first.** `qmicli` takes the search order from the order you give.
 - **Switching eSIM plans for a test takes minutes,** and the command must be left to finish.
