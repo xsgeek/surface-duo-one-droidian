@@ -15,9 +15,9 @@ carry details of our own phone.
 | Path | State | Where it ended |
 |---|---|---|
 | 1. Android's own tunnel, on a newer Android system | Closed | The tunnel came up, but the only program that can make calls sits in the modem and cannot use a tunnel built by Android |
-| 2. Through the modem, on Droidian (the way stock does it) | Open, closest so far | Everything on our side works: the tunnel, traffic both ways, real signalling. The modem's calling software never tries to register over Wi-Fi. The likely reason is in the carrier profile: it has handover rules of its own that keep calls on LTE until LTE is much weaker than ours. Next: prove that, then try a changed profile |
+| 2. Through the modem, on Droidian (the way stock does it) | Open, closest so far | Everything on our side works: the tunnel, traffic both ways, real signalling. The modem's calling software never tries to register over Wi-Fi, not even with LTE gone, while its data side moves to the tunnel by itself. The carrier profile's own handover rules looked like the reason and are not, or not alone. A changed profile cannot be loaded: the modem checks the signature |
 | 3. Tunnel from Linux, around the modem | Open, stuck | The carrier's gateway answers us and asks the SIM its question. ofono cannot get the SIM's answer on this phone. That is a known fault in one library, with a fix that is not released yet |
-| Not tried | | A changed carrier profile, calling software on the Linux side, another network, a small home cell, call forwarding, a signal booster |
+| Not tried | | The modem's own debug messages, stock Android with this SIM, calling software on the Linux side, another network, a small home cell, call forwarding, a signal booster |
 
 ## How Wi-Fi calling works on this phone
 
@@ -97,6 +97,8 @@ works and signalling passes. The modem does not register for calls there, and we
 | 32 | Looked at why calls sometimes do not register again after a test | **A hole in our own set-up.** After `netmgrd` is replaced, a registration that exists survives, but a fresh one needs the phone-side calling link to come up and get its address, and that mostly failed: `netmgrd` waited two minutes and gave up. So steps 26 and 27 had tested a registration carried along, never a fresh one |
 | 33 | Found the reason, after a restart, by watching the links step by step | **NetworkManager's leftovers on a reused link.** On the link it uses for mobile data it switches off the kernel's own link address (`addr_gen_mode` 1) and router announcements (`accept_ra` 0). After `netmgrd` is replaced the links are dealt out anew, and a link with those leftovers cannot get its address when it is used for calls. Fix: new `netmgrd`, wait for mobile data, restart the two calling helpers, radio off, put both values back on all `rmnet_data` links (0 and 2), radio on. **Calls then register within 15 to 25 seconds, with the netd stand-in running too.** A phone restart had only helped because it put every link back |
 | 34 | Step 27 again with that set-up: fresh helpers, a fresh registration, stand-in on, then LTE taken away | The same: a new tunnel within seconds, and nothing sent into it for three minutes. So that result stands, and it is a valid one now: with LTE switched off in the modem's settings, the modem does not try to register over Wi-Fi |
+| 35 | Tried to load a copy of the carrier profile with only the handover thresholds changed, beside the original (the modem's profile store, QMI service "PDC") | **Refused.** Every piece of the file was taken, and at the last one the modem answered "authentication failed". The same for the unsigned twin file the vendor image ships beside each profile. So this modem checks a profile's signature, not only its checksums. `qmicli` could not be used for this at all: it crashes as soon as it opens the modem for a profile command, so we sent the messages ourselves |
+| 36 | The foil test, with no override: kitchen foil around the phone until LTE read -126 to -128 dBm (past the profile's -125) with Wi-Fi still at -60 dBm, then more foil until LTE was gone | **Two minutes past the line the modem did not move calls.** When LTE dropped out it built a tunnel by itself within ten seconds and moved **mobile data** to it, but not calls: no question about Wi-Fi quality, nothing sent for calls. With LTE gone we then added "Wi-Fi only", the override and a register request by hand: still nothing for calls |
 
 **What worked**
 - Everything on our side of the tunnel: the lookup, the key exchange, the SIM check, the keys in the kernel, and traffic in
@@ -116,21 +118,21 @@ works and signalling passes. The modem does not register for calls there, and we
 - Changing the modem's table of services over QMI. It can be read, not written.
 
 **Where it stands**
-- **Our best explanation: the carrier's own handover rules.** Our LTE indoors is about -111 to -123 dBm. That drops calls,
-  but it is better than the -125 dBm the carrier's profile asks for before calls may leave LTE. So the modem does what
-  the profile says. It is not proven yet.
-- It would also explain why the phone did Wi-Fi calling under stock for others: where LTE is truly gone or far weaker, the
-  rule lets go.
-- What does not fit yet: with LTE switched off in the modem's settings it still does not register (step 27, and again
-  in step 34 with the set-up fixed). "Switched off" may not count as "weak" for the rule, or there is a second obstacle.
-- **Next, in this order:**
-  1. Prove the rule without changing the modem: the set-up of step 33 with no override, and LTE made truly weak (a worse
-     spot, or some kitchen foil around the phone: Wi-Fi has signal to spare, LTE has none).
-  2. If that works: a copy of the carrier's profile with only the thresholds changed, loaded beside the original. Public
-     research says some Qualcomm modems check only a profile's checksums and not its signature. Nobody has reported it
-     for this chip. The modem's storage is backed up first.
-  3. If the modem refuses a changed profile: one careful try at writing the one file through the diagnostic port. Others
-     report an error on this very file, and that the modem undoes such edits.
+- **The carrier's handover rules are not what holds calls back, or not alone** (step 36). Our LTE indoors is about -111 to
+  -123 dBm, better than the -125 dBm the profile asks for, and that had looked like the whole answer. But pushed past that
+  line, and with LTE gone altogether, the modem still does not start a registration for calls over Wi-Fi.
+- **The modem's data side uses the tunnel readily; its calling side never does.** In every state we can make (LTE fine,
+  weak, gone; with and without the override; "Wi-Fi only"; a fresh set-up) nothing is ever sent for calls. What the calling
+  side is waiting for, we do not know.
+- **A changed carrier profile is not possible on this phone** (step 35): the modem wants the maker's signature.
+- **What could still tell us something:**
+  1. The modem's own debug messages, read through the diagnostic port while it decides. They would say why.
+  2. Stock Android with the same SIM and Wi-Fi calling on, with the radio log running: does it register, and what does
+     stock send that we do not?
+  3. Another genuine profile from the store, chosen by hand for a test: the general one has no carrier rules at all. It
+     may not register on this network in the first place.
+  4. Writing the one handover file through the diagnostic port. Others report an error on this very file, and step 36
+     makes it less likely to be the cause.
 - **Other firmware is not a way out.** The modem is part of the chip. Another maker's firmware for the same chip will not
   load, because each maker's images are signed for its own phones. The second Duo has a different chip. This phone runs
   Microsoft's last firmware.
@@ -171,7 +173,7 @@ calling software on the Linux side too, which we have not started. Open, but stu
 
 ## Not tried
 
-- **A changed carrier profile** (path 2, next steps).
+- **The modem's own debug messages and stock Android with this SIM** (path 2, "What could still tell us something").
 - **Calling software on the Linux side** (the second half of path 3). Others have registered and made calls this way on
   European networks ([Ubtouch-Vowifi](https://github.com/jerom311/Ubtouch-Vowifi),
   [asterisk-ims](https://github.com/ddimension/asterisk-ims)). We found nobody who has on our network.
@@ -192,8 +194,9 @@ calling software on the Linux side too, which we have not started. Open, but stu
   and 0 first, then end `netmgrd` so a new one starts. Mobile data is gone for a few minutes after that and comes back.
 - **Check that the handover really happened before reading anything else from a run.** Two of our runs showed nothing
   because it had not, and we only saw that afterwards.
-- **Do not list the modem's carrier profiles with `qmicli --pdc-list-configs` on this phone.** It took the modem link
-  down. With about 140 profiles it fires as many requests in a row, which is our guess at the reason.
+- **Do not use `qmicli` for the modem's profile store (`--pdc-...`) on this phone.** It crashes with a segmentation fault
+  as soon as it opens the modem for such a command, and its list command would fire one request per stored profile, about
+  140 in a row. Single requests sent directly work: which profile is active, what a stored one is called, loading a file.
 - **With LTE gone and Wi-Fi announced, "mobile data" runs through the carrier's gateway.** It looks like success. It is not
   calls.
 - **Calls not coming back after a test?** See step 33. In short: wait for mobile data, restart the two calling helpers,
