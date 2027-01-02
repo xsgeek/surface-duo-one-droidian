@@ -93,6 +93,8 @@ works and signalling passes. The modem does not register for calls there, and we
 | 28 | Compared the table of step 21 across all carrier profiles stored on the phone (about 140, not the ten we had looked at) | **The reduced second row is in the profiles of carriers with working Wi-Fi calling too.** It is probably the row for older networks, and not about Wi-Fi. The table is not the reason |
 | 29 | Compared everything Wi-Fi related in our carrier's profile with the others | **Our carrier's profile has handover rules of its own,** a plain text file in the profile (`/ims/imshandoverconfig`): calls live on one kind of network at a time, they stay on LTE until LTE is worse than about -125 dBm (or a very low signal-to-noise value), and return above about -118 dBm. Most other profiles have only the defaults, where the user's preference decides. The modem firmware knows every setting in that file by name |
 | 30 | Checked that against public sources | The carrier says itself that Wi-Fi calling is used only where the cellular signal is weak or missing, with no "prefer Wi-Fi" choice. Owners reported Wi-Fi calling working on this phone under stock on this network. A project for the second Duo reports our symptom on the same network: registered over Wi-Fi, voice stays on LTE while LTE is strong |
+| 31 | Airplane mode with Wi-Fi on, asking for registration by hand | Not a fair test: the radio software holds such requests back until the radio is on again. Nothing happened |
+| 32 | Looked at why calls sometimes do not register again after a test | **A hole in our own set-up.** After `netmgrd` is replaced, the two calling helpers are still tied to the old one. A registration that exists survives, but a fresh one needs the phone-side calling link to come up and get its address, and that mostly fails: `netmgrd` waits two minutes and gives up. So steps 26 and 27 tested a registration carried along, never a fresh one over Wi-Fi, and step 27 says nothing about the carrier's rules. Restarting the helpers once mobile data is back, then the radio, brought calls back once and not the next time |
 
 **What worked**
 - Everything on our side of the tunnel: the lookup, the key exchange, the SIM check, the keys in the kernel, and traffic in
@@ -117,9 +119,12 @@ works and signalling passes. The modem does not register for calls there, and we
   the profile says. It is not proven yet.
 - It would also explain why the phone did Wi-Fi calling under stock for others: where LTE is truly gone or far weaker, the
   rule lets go.
-- What does not fit yet: with LTE switched off in the modem's settings (step 27) it still did not register. "Switched off"
-  may not count as "weak" for the rule, or there is a second obstacle.
+- What did not seem to fit: with LTE switched off in the modem's settings (step 27) it still did not register. Step 32
+  gives a plainer reason for that: in that state our set-up could not have carried a fresh registration on any network.
+  The test has to be done again once that is fixed.
 - **Next, in this order:**
+  0. Close the hole of step 32 first: make a fresh registration over LTE work after `netmgrd` is replaced, with the
+     netd stand-in running. Until then no test that needs a fresh registration can be trusted.
   1. Prove the rule without changing the modem: the same set-up with no override, and LTE made truly weak (a worse spot,
      or some kitchen foil around the phone: Wi-Fi has signal to spare, LTE has none). Also airplane mode with Wi-Fi on,
      which the carrier itself suggests, asking for registration by hand.
