@@ -94,7 +94,9 @@ works and signalling passes. The modem does not register for calls there, and we
 | 29 | Compared everything Wi-Fi related in our carrier's profile with the others | **Our carrier's profile has handover rules of its own,** a plain text file in the profile (`/ims/imshandoverconfig`): calls live on one kind of network at a time, they stay on LTE until LTE is worse than about -125 dBm (or a very low signal-to-noise value), and return above about -118 dBm. Most other profiles have only the defaults, where the user's preference decides. The modem firmware knows every setting in that file by name |
 | 30 | Checked that against public sources | The carrier says itself that Wi-Fi calling is used only where the cellular signal is weak or missing, with no "prefer Wi-Fi" choice. Owners reported Wi-Fi calling working on this phone under stock on this network. A project for the second Duo reports our symptom on the same network: registered over Wi-Fi, voice stays on LTE while LTE is strong |
 | 31 | Airplane mode with Wi-Fi on, asking for registration by hand | Not a fair test: the radio software holds such requests back until the radio is on again. Nothing happened |
-| 32 | Looked at why calls sometimes do not register again after a test | **A hole in our own set-up.** After `netmgrd` is replaced, the two calling helpers are still tied to the old one. A registration that exists survives, but a fresh one needs the phone-side calling link to come up and get its address, and that mostly fails: `netmgrd` waits two minutes and gives up. So steps 26 and 27 tested a registration carried along, never a fresh one over Wi-Fi, and step 27 says nothing about the carrier's rules. Restarting the helpers once mobile data is back, then the radio, brought calls back once and not the next time |
+| 32 | Looked at why calls sometimes do not register again after a test | **A hole in our own set-up.** After `netmgrd` is replaced, a registration that exists survives, but a fresh one needs the phone-side calling link to come up and get its address, and that mostly failed: `netmgrd` waited two minutes and gave up. So steps 26 and 27 had tested a registration carried along, never a fresh one |
+| 33 | Found the reason, after a restart, by watching the links step by step | **NetworkManager's leftovers on a reused link.** On the link it uses for mobile data it switches off the kernel's own link address (`addr_gen_mode` 1) and router announcements (`accept_ra` 0). After `netmgrd` is replaced the links are dealt out anew, and a link with those leftovers cannot get its address when it is used for calls. Fix: new `netmgrd`, wait for mobile data, restart the two calling helpers, radio off, put both values back on all `rmnet_data` links (0 and 2), radio on. **Calls then register within 15 to 25 seconds, with the netd stand-in running too.** A phone restart had only helped because it put every link back |
+| 34 | Step 27 again with that set-up: fresh helpers, a fresh registration, stand-in on, then LTE taken away | The same: a new tunnel within seconds, and nothing sent into it for three minutes. So that result stands, and it is a valid one now: with LTE switched off in the modem's settings, the modem does not try to register over Wi-Fi |
 
 **What worked**
 - Everything on our side of the tunnel: the lookup, the key exchange, the SIM check, the keys in the kernel, and traffic in
@@ -119,15 +121,11 @@ works and signalling passes. The modem does not register for calls there, and we
   the profile says. It is not proven yet.
 - It would also explain why the phone did Wi-Fi calling under stock for others: where LTE is truly gone or far weaker, the
   rule lets go.
-- What did not seem to fit: with LTE switched off in the modem's settings (step 27) it still did not register. Step 32
-  gives a plainer reason for that: in that state our set-up could not have carried a fresh registration on any network.
-  The test has to be done again once that is fixed.
+- What does not fit yet: with LTE switched off in the modem's settings it still does not register (step 27, and again
+  in step 34 with the set-up fixed). "Switched off" may not count as "weak" for the rule, or there is a second obstacle.
 - **Next, in this order:**
-  0. Close the hole of step 32 first: make a fresh registration over LTE work after `netmgrd` is replaced, with the
-     netd stand-in running. Until then no test that needs a fresh registration can be trusted.
-  1. Prove the rule without changing the modem: the same set-up with no override, and LTE made truly weak (a worse spot,
-     or some kitchen foil around the phone: Wi-Fi has signal to spare, LTE has none). Also airplane mode with Wi-Fi on,
-     which the carrier itself suggests, asking for registration by hand.
+  1. Prove the rule without changing the modem: the set-up of step 33 with no override, and LTE made truly weak (a worse
+     spot, or some kitchen foil around the phone: Wi-Fi has signal to spare, LTE has none).
   2. If that works: a copy of the carrier's profile with only the thresholds changed, loaded beside the original. Public
      research says some Qualcomm modems check only a profile's checksums and not its signature. Nobody has reported it
      for this chip. The modem's storage is backed up first.
@@ -198,8 +196,9 @@ calling software on the Linux side too, which we have not started. Open, but stu
   down. With about 140 profiles it fires as many requests in a row, which is our guess at the reason.
 - **With LTE gone and Wi-Fi announced, "mobile data" runs through the carrier's gateway.** It looks like success. It is not
   calls.
-- **Calls not coming back after a test?** Radio off, wait ten seconds, radio on, with nothing of ours running. If that does
-  not help, restart the phone.
+- **Calls not coming back after a test?** See step 33. In short: wait for mobile data, restart the two calling helpers,
+  radio off, `addr_gen_mode` 0 and `accept_ra` 2 on every `rmnet_data` link, radio on. No phone restart needed.
+- **The netd stand-in does not block registration.** We believed that for a day. It was the leftovers of step 33.
 - **A Wi-Fi network without IPv6 needs a route for the modem's IPv6 packets,** for packets coming in from the modem's tunnel
   links only. Without it the tunnel for calls comes up and nothing goes through.
 - **Taking LTE away for a test used to cost a restart.** That turned out to belong to the broken `netmgrd` above. With a
